@@ -1,14 +1,16 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { SectionList, StyleSheet, Text, View } from 'react-native';
+import { SectionList, Text, View } from 'react-native';
 
 import { Empty, Header, HomeworkRow, IconBtn, Segments } from '@/components/ui';
 import { addDays, longDay } from '@/lib/dates';
 import type { Homework } from '@/lib/types';
 import { useStore } from '@/store';
-import { C } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 export default function HomeworkScreen() {
+  const s = useStyles();
+  const C = useTheme();
   const { homework, today, set } = useStore();
   const [view, setView] = useState<'next' | 'late' | 'past'>('next');
   const list = homework
@@ -52,6 +54,6 @@ export default function HomeworkScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = makeStyles((C) => ({
   head: { backgroundColor: C.greenSoft, color: C.greenDark, fontWeight: '700', fontSize: 14, paddingHorizontal: 14, paddingVertical: 8 },
-});
+}));

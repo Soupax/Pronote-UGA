@@ -3,18 +3,19 @@ import { Text, View } from 'react-native';
 
 import { FormScreen, goBack } from '@/components/form-screen';
 import { Button, Field } from '@/components/ui';
-import { num, semesterOf } from '@/lib/grades';
+import { num, semesterOf, ueCoefs } from '@/lib/grades';
 import type { UeCoefs } from '@/lib/types';
 import { useStore, useSubjects } from '@/store';
-import { C } from '@/theme';
+import { useTheme } from '@/theme';
 
 export default function Coefs() {
+  const C = useTheme();
   const { coefs, settings, set } = useStore();
   const subjects = useSubjects().filter((x) => (semesterOf(x.code) ?? settings.semester) === settings.semester);
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [error, setError] = useState('');
   const cell = (code: string, u: number) =>
-    draft[code]?.[u] ?? (coefs[code]?.[u] ? String(coefs[code][u]).replace('.', ',') : '');
+    draft[code]?.[u] ?? String(ueCoefs(code, coefs)[u] || '').replace('.', ',');
 
   const submit = () => {
     const next: Record<string, UeCoefs> = {};
@@ -29,7 +30,7 @@ export default function Coefs() {
 
   return (
     <FormScreen title={`Coefficients · Semestre ${settings.semester}`} error={error}>
-      <Text style={{ color: C.muted }}>Recopie les coefficients de ton livret de formation. Laisse vide si la matière ne compte pas dans l’UE.</Text>
+      <Text style={{ color: C.muted }}>Le semestre 1 est prérempli avec ton fichier. Laisse vide si la matière ne compte pas dans l’UE.</Text>
       {subjects.map((x) => (
         <View key={x.code} style={{ gap: 6 }}>
           <Text style={{ fontWeight: '700', color: C.text }}>{x.code} · {x.subject}</Text>

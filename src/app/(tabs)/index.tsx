@@ -1,14 +1,41 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { useEffect } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card, Empty, Header, HomeworkRow, IconBtn, LessonRow } from '@/components/ui';
+import { Card, DayLessons, Empty, Header, HomeworkRow, IconBtn, type IconName } from '@/components/ui';
+import { Logo } from '@/components/logo';
 import { addDays, dayKey, longDay, shortDay, time } from '@/lib/dates';
 import { fmt } from '@/lib/grades';
 import { useStore } from '@/store';
-import { C, subjectColor } from '@/theme';
+import { makeStyles, subjectColor, useTheme } from '@/theme';
+
+const SERVICES: { name: string; icon: IconName; open: () => void }[] = [
+  {
+    name: 'Impression',
+    icon: 'print-outline',
+    open: () => void WebBrowser.openBrowserAsync('https://impression.univ-grenoble-alpes.fr/user'),
+  },
+  { name: 'Webmail', icon: 'mail-outline', open: () => router.push('/mail') },
+  {
+    name: 'Intranet IUT',
+    icon: 'business-outline',
+    open: () => void WebBrowser.openBrowserAsync('https://intranet.iut-valence.fr/'),
+  },
+];
 
 export default function Home() {
-  const { lessons, homework, grades, settings, today, now, syncing, syncError, syncedAt, refresh, set } = useStore();
+  const s = useStyles();
+  const C = useTheme();
+  const { lessons, homework, grades, settings, today, now, syncing, syncError, syncedAt, refresh, set, wantMoodle, clearWantMoodle } = useStore();
+  // Suite du premier démarrage : cet écran n'existe qu'une fois la configuration faite.
+  useEffect(() => {
+    if (!wantMoodle) return;
+    clearWantMoodle();
+    router.push('/moodle');
+  }, [wantMoodle, clearWantMoodle]);
+
   // Jour affiché : aujourd'hui tant qu'il reste un cours, sinon le prochain jour de cours.
   const next = lessons.find((l) => l.end > now);
   const day = next ? dayKey(next.start) : today;
@@ -24,7 +51,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header
-        title={settings.name}
+        title={`Bonjour ${settings.name} ${settings.lastName}`}
         subtitle={settings.group}
         right={<IconBtn name="settings-outline" label="Réglages" onPress={() => router.push('/reglages')} />}
       />
@@ -34,7 +61,7 @@ export default function Home() {
         {syncError ? <Text style={s.error}>{syncError}</Text> : null}
         <Card title={`Emploi du temps · ${dayLabel}`} icon="calendar-outline" onPress={() => router.navigate('/edt')}>
           {next
-            ? dayLessons.map((l) => <LessonRow key={l.uid} lesson={l} now={now} />)
+            ? <DayLessons lessons={dayLessons} now={now} />
             : <Empty text={syncing ? 'Chargement…' : 'Aucun cours à venir'} />}
         </Card>
         <Card title="Travail à faire" icon="book-outline" onPress={() => router.navigate('/devoirs')}>
@@ -58,17 +85,30 @@ export default function Home() {
             </View>
           )) : <Empty text="Aucune note" />}
         </Card>
+        <Card title="Services" icon="apps-outline">
+          <View style={s.services}>
+            {SERVICES.map((x) => (
+              <Pressable key={x.name} accessibilityRole="button" style={s.service} onPress={x.open}>
+                <Ionicons name={x.icon} size={26} color={C.green} />
+                <Text style={{ color: C.text, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{x.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Card>
+        <Logo />
         {syncedAt ? <Text style={s.sync}>Emploi du temps actualisé le {shortDay(dayKey(syncedAt))} à {time(syncedAt)}</Text> : null}
       </ScrollView>
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  error: { color: C.red, backgroundColor: '#FDECEA', padding: 12, borderRadius: 8 },
+const useStyles = makeStyles((C) => ({
+  error: { color: C.red, backgroundColor: C.redSoft, padding: 12, borderRadius: 8 },
+  services: { flexDirection: 'row', gap: 10, padding: 12 },
+  service: { flex: 1, minHeight: 84, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6, backgroundColor: C.bg, borderRadius: 8 },
   due: { fontSize: 12, fontWeight: '600', color: C.muted, paddingHorizontal: 13, paddingTop: 9, paddingBottom: 4 },
   grade: { flexDirection: 'row', alignItems: 'center', padding: 11, borderLeftWidth: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   gradeSubject: { fontSize: 13, fontWeight: '700', color: C.text },
   value: { fontSize: 17, fontWeight: '700', color: C.text },
   sync: { textAlign: 'center', fontSize: 12, color: C.muted },
-});
+}));

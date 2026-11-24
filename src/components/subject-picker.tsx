@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Button, Field } from './ui';
 import { semesterOf } from '@/lib/grades';
 import { useStore, useSubjects, type Subject } from '@/store';
-import { C, subjectColor } from '@/theme';
+import { makeStyles, subjectColor, useTheme } from '@/theme';
 
 /** Matières du semestre choisi (et celles sans semestre, comme RC03). */
 export function SubjectPicker({ value, onChange }: { value: Subject | null; onChange: (s: Subject) => void }) {
+  const s = useStyles();
+  const C = useTheme();
   const { settings } = useStore();
   const [custom, setCustom] = useState(false);
   const [code, setCode] = useState('');
@@ -54,11 +56,11 @@ export function SubjectPicker({ value, onChange }: { value: Subject | null; onCh
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = makeStyles((C) => ({
   label: { fontSize: 13, fontWeight: '600', color: C.muted },
   list: { maxHeight: 190, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingRight: 12 },
   bar: { width: 5, alignSelf: 'stretch' },
   text: { flex: 1, fontSize: 15, color: C.text },
   code: { fontSize: 12, color: C.muted },
-});
+}));

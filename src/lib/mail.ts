@@ -1,0 +1,164 @@
+import { purgeCache } from './cache';
+import { canLock, clearLocked, clearSecret, loadLocked, loadSecret, saveLocked, saveSecret } from './storage';
+import {
+  authenticate, draftBody, endSession, fullAccount, LoginError, MAIL_HOST, SessionError, soap, toMail, toSummary,
+  type Draft, type Mail, type MailSummary, type Session,
+} from './zimbra';
+
+const NS = 'urn:zimbraMail';
+
+// Sans « Rester connecté », la session ne vit qu'ici et disparaît à la fermeture de l'app.
+let memory = { account: '', token: '', expires: 0 };
+
+clearSecret('mailPassword'); // ancienne version : mot de passe sans verrou biométrique
+
+export const mailAccount = (): string => memory.account || (loadSecret('mailAccount') ?? '');
+const mailToken = (): string => memory.token || (loadSecret('mailToken') ?? '');
+
+/**
+ * Que faire quand la session expire :
+ * - `ask` : retaper le mot de passe (jamais enregistré) ;
+ * - `lock` : le déverrouiller par biométrie ;
+ * - `auto` : le garder chiffré, sans rien demander.
+ */
+export type Renewal = 'ask' | 'lock' | 'auto';
+
+/** Fin de session, ou 0 si elle est inconnue. */
+export const mailExpires = (): number => memory.expires || Number(loadSecret('mailExpires') ?? 0);
+export const mailRenewal = (): Renewal => (loadSecret('mailRenewal') as Renewal | null) ?? 'ask';
+
+function setSession(x: Session): void {
+  if (memory.account) {
+    memory = { ...memory, ...x };
+    return;
+  }
+  saveSecret('mailToken', x.token);
+  saveSecret('mailExpires', String(x.expires));
+}
+
+async function forget(): Promise<void> {
+  memory = { account: '', token: '', expires: 0 };
+  for (const k of ['mailAccount', 'mailToken', 'mailExpires', 'mailRenewal', 'mailPasswordAuto']) clearSecret(k);
+  purgeCache(0, ['mail', 'envoi']);
+  await clearLocked('mailPasswordLocked').catch(() => {});
+}
+
+/** `renewal` null : ne pas rester connecté. Renvoie le mode réellement appliqué. */
+export async function mailLogin(user: string, password: string, renewal: Renewal | null): Promise<Renewal | null> {
+  const account = fullAccount(user);
+  const session = await authenticate(account, password);
+  await forget();
+  if (!renewal) {
+    memory = { account, ...session };
+    return null;
+  }
+  saveSecret('mailAccount', account);
+  setSession(session);
+  let mode: Renewal = renewal;
+  if (mode === 'lock') {
+    // Biométrie refusée ou absente : session seule, jamais un mot de passe moins protégé que demandé.
+    try {
+      if (!canLock()) throw new Error('biométrie absente');
+      await saveLocked('mailPasswordLocked', password);
+    } catch {
+      mode = 'ask';
+    }
+  } else if (mode === 'auto') saveSecret('mailPasswordAuto', password);
+  saveSecret('mailRenewal', mode);
+  return mode;
+}
+
+/** Renvoie false si le serveur n'a pas pu confirmer la fin de session. */
+export async function mailLogout(): Promise<boolean> {
+  const token = mailToken();
+  let ended = true;
+  try {
+    if (token) await endSession(token);
+  } catch (e) {
+    ended = e instanceof SessionError; // déjà expirée : rien à fermer
+  }
+  await forget();
+  return ended;
+}
+
+let renewing: Promise<string> | null = null;
+
+/** Une seule tentative : un mot de passe refusé déconnecte, pour ne jamais bloquer le compte. */
+function renew(): Promise<string> {
+  renewing ??= (async () => {
+    const account = mailAccount();
+    let password: string | null = null;
+    const mode = mailRenewal();
+    if (account && !memory.account && mode === 'auto') password = loadSecret('mailPasswordAuto');
+    // « mailPasswordLocked » peut venir d'une version sans choix enregistré.
+    else if (account && !memory.account) {
+      try {
+        password = await loadLocked('mailPasswordLocked');
+      } catch {
+        throw new Error('déverrouillage annulé, tire vers le bas pour réessayer');
+      }
+    }
+    if (!password) {
+      await forget();
+      throw new LoginError('session expirée');
+    }
+    try {
+      const session = await authenticate(account, password);
+      setSession(session);
+      return session.token;
+    } catch (e) {
+      if (e instanceof LoginError) await forget();
+      throw e;
+    }
+  })().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
+
+async function request(name: string, body: object) {
+  const token = mailToken() || (await renew());
+  try {
+    return await soap(name, NS, body, token);
+  } catch (e) {
+    if (!(e instanceof SessionError)) throw e;
+    return soap(name, NS, body, await renew());
+  }
+}
+
+export type Folder = 'inbox' | 'sent';
+
+export async function listMail(folder: Folder, offset: number): Promise<{ list: MailSummary[]; more: boolean }> {
+  const r = await request('Search', {
+    types: 'message', query: `in:${folder}`, sortBy: 'dateDesc', limit: 30, offset,
+    ...(folder === 'sent' ? { recip: '1' } : {}),
+  });
+  return { list: (r.m ?? []).map((m: any) => toSummary(m, folder === 'sent')), more: !!r.more };
+}
+
+export async function readMail(id: string): Promise<Mail> {
+  const r = await request('GetMsg', { m: { id, html: 0, read: 1, neuter: 1, needExp: 0 } });
+  return toMail(r.m[0]);
+}
+
+export const trashMail = (id: string) => request('MsgAction', { action: { id, op: 'trash' } });
+
+export const sendMail = (d: Draft) => request('SendMsg', draftBody(mailAccount(), d));
+
+/** Adresse d'une pièce jointe ; la session passe par un cookie, pas par l'adresse. */
+export async function attachmentRequest(id: string, part: string) {
+  await request('NoOp', {}); // rouvre la session si besoin
+  return {
+    url: `${MAIL_HOST}/service/home/~/?auth=co&id=${encodeURIComponent(id)}&part=${encodeURIComponent(part)}&disp=a`,
+    headers: { Cookie: `ZM_AUTH_TOKEN=${mailToken()}` },
+  };
+}
+
+/** Envoi d'une pièce jointe : renvoie l'adresse et la session à utiliser. */
+export async function uploadRequest() {
+  await request('NoOp', {}); // rouvre la session si besoin
+  return {
+    url: `${MAIL_HOST}/service/upload?fmt=raw,extended`,
+    headers: { Cookie: `ZM_AUTH_TOKEN=${mailToken()}` },
+  };
+}

@@ -1,3 +1,4 @@
+import { S1 } from './s1';
 import type { Grade, UeCoefs } from './types';
 
 export type SubjectAverage = { code: string; subject: string; average: number | null; grades: Grade[] };
@@ -32,11 +33,29 @@ export function overall(subjects: SubjectAverage[]): number | null {
   return weighted(subjects.flatMap((s) => (s.average === null ? [] : [{ v: s.average, c: 1 }])));
 }
 
+const S1_UE = new Map(S1.map((x) => [x.code, x.ue]));
+
+/** Coefficients saisis à la main, sinon ceux du fichier S1. */
+export const ueCoefs = (code: string, coefs: Record<string, UeCoefs>): UeCoefs =>
+  coefs[code]?.some((c) => c > 0) ? coefs[code] : S1_UE.get(code) ?? [0, 0, 0];
+
+/** Moyenne d'UE sur les seules matières déjà notées. */
 export function ueAverage(subjects: SubjectAverage[], coefs: Record<string, UeCoefs>, ue: 0 | 1 | 2) {
   return weighted(
     subjects.flatMap((s) =>
-      s.average === null ? [] : [{ v: s.average, c: coefs[s.code]?.[ue] ?? 0 }],
+      s.average === null ? [] : [{ v: s.average, c: ueCoefs(s.code, coefs)[ue] }],
     ),
+  );
+}
+
+/** Moyenne indicative du pôle Ressources ou SAÉ, avec les coefficients du fichier S1. */
+export function poleAverage(subjects: SubjectAverage[], sae: boolean) {
+  const by = new Map(subjects.map((s) => [s.code, s.average]));
+  return weighted(
+    S1.filter((x) => x.code.startsWith('SAE') === sae).flatMap((x) => {
+      const v = by.get(x.code);
+      return v === null || v === undefined ? [] : [{ v, c: x.coef }];
+    }),
   );
 }
 

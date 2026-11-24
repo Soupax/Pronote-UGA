@@ -8,15 +8,16 @@ import { SubjectPicker } from '@/components/subject-picker';
 import { Button, Field } from '@/components/ui';
 import { longDay } from '@/lib/dates';
 import { num } from '@/lib/grades';
-import { newId, useStore, type Subject } from '@/store';
+import { newId, useStore, useSubjects, type Subject } from '@/store';
 
 const str = (n: number) => String(n).replace('.', ',');
 
 export default function GradeForm() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, code } = useLocalSearchParams<{ id?: string; code?: string }>();
   const { grades, today, set } = useStore();
+  const subjects = useSubjects();
   const old = grades.find((g) => g.id === id);
-  const [subject, setSubject] = useState<Subject | null>(old ? { code: old.code, subject: old.subject } : null);
+  const [subject, setSubject] = useState<Subject | null>(old ? { code: old.code, subject: old.subject } : subjects.find((x) => x.code === code) ?? null);
   const [title, setTitle] = useState(old?.title ?? '');
   const [value, setValue] = useState(old ? str(old.value) : '');
   const [outOf, setOutOf] = useState(old ? str(old.outOf) : '20');

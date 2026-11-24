@@ -37,9 +37,13 @@ const isTitle = (l: string) => /^(R\d\.|RC?\d|SA[EÉ])/i.test(l);
 // Les enseignants sont écrits entièrement en majuscules dans ADE.
 const isTeacher = (l: string) => /^[A-ZÀ-Þ][A-ZÀ-Þ' -]+$/.test(l) && l.includes(' ');
 
+// ADE abrège deux matières ; leur description donne le code officiel.
+const ALIAS: Record<string, string> = { RC01: 'R116', RC03: 'R215' };
+export const canonCode = (code: string) => ALIAS[code] ?? code;
+
 export function parseSummary(summary: string) {
   const m = summary.match(/^\s*(RC?\s?\d{2,3}|SA[EÉ]\s?\d{2})\s*(?:-\s*)?(.*)$/i);
-  const code = m ? m[1].replace(/\s/g, '').toUpperCase().replace('É', 'E') : '';
+  const code = canonCode(m ? m[1].replace(/\s/g, '').toUpperCase().replace('É', 'E') : '');
   let rest = m ? m[2].trim() : summary.trim();
 
   let kind: LessonKind = 'Cours';
@@ -82,6 +86,26 @@ export function cleanRoom(location: string): string {
     .join(', ');
 }
 
+/** Accepte « 73758 » ou un lien contenant l'identifiant. Renvoie '' si invalide. */
+export function adeId(input: string): string {
+  const s = input.trim();
+  if (/^\d+$/.test(s)) return s;
+  return s.match(/^https:\/\/intranet\.iut-valence\.fr\/(?:edt|ICS_ADE)\/(\d+)(?:\.ics)?\/?$/i)?.[1] ?? '';
+}
+
+export const adeUrl = (id: string) => `https://intranet.iut-valence.fr/ICS_ADE/${id}.ics`;
+
+/** Groupe le plus précis cité dans l'agenda, ex. « RT1 · TD2 · TP4 ». */
+export function groupOf(text: string): string {
+  const count = new Map<string, number>();
+  for (const e of readEvents(text))
+    for (const l of e.description.split('\n').map((x) => x.trim()))
+      if (isGroup(l)) count.set(l, (count.get(l) ?? 0) + 1);
+  const best = [...count].sort(
+    (a, b) => b[0].split('-').length - a[0].split('-').length || b[1] - a[1])[0];
+  return best ? best[0].replace(/-/g, ' · ') : '';
+}
+
 export function parseAde(text: string): Lesson[] {
   return readEvents(text)
     .map((e) => {
@@ -116,24 +140,12 @@ export function mergeLessons(old: Lesson[], fresh: Lesson[], todayStart: number)
   );
 }
 
-export function parseMoodle(text: string, key: (d: Date) => string): Homework[] {
-  return readEvents(text).map((e) => ({
-    id: `moodle:${e.uid}`,
-    code: '',
-    subject: e.categories || 'Moodle',
-    text: e.summary,
-    due: key(e.end),
-    done: false,
-    source: 'moodle' as const,
-  }));
-}
-
 /** Conserve l'état « fait » et les échéances passées ; retire les échéances à venir supprimées. */
 export function mergeMoodle(old: Homework[], fresh: Homework[], today: string): Homework[] {
   const done = new Map(old.map((h) => [h.id, h.done]));
   const ids = new Set(fresh.map((h) => h.id));
   return [
     ...old.filter((h) => h.source === 'perso' || (h.due < today && !ids.has(h.id))),
-    ...fresh.map((h) => ({ ...h, done: done.get(h.id) ?? false })),
+    ...fresh.map((h) => ({ ...h, done: h.done || (done.get(h.id) ?? false) })),
   ];
 }

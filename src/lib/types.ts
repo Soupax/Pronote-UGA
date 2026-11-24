@@ -37,8 +37,12 @@ export type Grade = {
 /** Coefficients d'une matière dans chaque UE : [UE1, UE2, UE3]. */
 export type UeCoefs = [number, number, number];
 
+export type Theme = 'auto' | 'light' | 'dark';
+
 export type Settings = {
-  name: string;
+  name: string; // prénom
+  lastName: string;
+  theme: Theme;
   group: string;
   semester: 1 | 2;
   reminders: boolean;

@@ -1,30 +1,44 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router/js-tabs';
+import { TopTabs } from 'expo-router/js-top-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { IconName } from '@/components/ui';
-import { C } from '@/theme';
+import { useTheme } from '@/theme';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Accueil', icon: 'home' },
   { name: 'edt', title: 'EDT', icon: 'calendar' },
-  { name: 'devoirs', title: 'Travail à faire', icon: 'book' },
+  { name: 'devoirs', title: 'Devoirs', icon: 'book' },
+  { name: 'cours', title: 'Cours', icon: 'school' },
   { name: 'notes', title: 'Notes', icon: 'stats-chart' },
 ];
 
+/** Barre en bas, et glissement à gauche ou à droite pour changer de page. */
 export default function TabsLayout() {
+  const C = useTheme();
+  const { bottom } = useSafeAreaInsets();
   return (
-    <Tabs screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: C.green,
-      tabBarInactiveTintColor: C.muted,
-      tabBarLabelStyle: { fontSize: 10.5 },
-    }}>
+    <TopTabs
+      tabBarPosition="bottom"
+      backBehavior="initialRoute"
+      screenOptions={{
+        lazy: true,
+        lazyPreloadDistance: 1,
+        sceneStyle: { backgroundColor: C.bg },
+        tabBarShowIcon: true,
+        tabBarActiveTintColor: C.green,
+        tabBarInactiveTintColor: C.muted,
+        tabBarLabelStyle: { fontSize: 11, textTransform: 'none', margin: 0 },
+        tabBarItemStyle: { paddingHorizontal: 0, paddingVertical: 6 },
+        tabBarIndicatorStyle: { backgroundColor: C.green, top: 0, height: 2 },
+        tabBarStyle: { backgroundColor: C.card, paddingBottom: bottom, borderTopWidth: 1, borderTopColor: C.line, elevation: 0 },
+      }}>
       {TABS.map((t) => (
-        <Tabs.Screen key={t.name} name={t.name} options={{
+        <TopTabs.Screen key={t.name} name={t.name} options={{
           title: t.title,
-          tabBarIcon: ({ color, size }: { color: any; size: number }) => <Ionicons name={t.icon} color={color} size={size - 1} />,
+          tabBarIcon: ({ color }: { color: any }) => <Ionicons name={t.icon} color={color} size={22} />,
         }} />
       ))}
-    </Tabs>
+    </TopTabs>
   );
 }

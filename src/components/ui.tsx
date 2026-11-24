@@ -5,16 +5,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Homework, Lesson } from '@/lib/types';
 import { time } from '@/lib/dates';
-import { C, subjectColor } from '@/theme';
+import { makeStyles, subjectColor, useTheme } from '@/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export function Header({ title, subtitle, left, right }: {
   title: string; subtitle?: string; left?: ReactNode; right?: ReactNode;
 }) {
+  const s = useStyles();
   const { top } = useSafeAreaInsets();
   return (
-    <View style={[s.header, { paddingTop: top + 10 }]}>
+    <View style={[s.header, { paddingTop: top, height: top + 64 }]}>
       {left}
       <View style={{ flex: 1 }}>
         <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
@@ -28,6 +29,7 @@ export function Header({ title, subtitle, left, right }: {
 export function IconBtn({ name, label, onPress, color = '#fff' }: {
   name: IconName; label: string; onPress: () => void; color?: string;
 }) {
+  const s = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconBtn}>
       <Ionicons name={name} size={23} color={color} />
@@ -38,6 +40,8 @@ export function IconBtn({ name, label, onPress, color = '#fff' }: {
 export function Card({ title, icon, onPress, children }: {
   title: string; icon: IconName; onPress?: () => void; children: ReactNode;
 }) {
+  const s = useStyles();
+  const C = useTheme();
   return (
     <View style={s.card}>
       <Pressable style={s.cardHead} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}>
@@ -50,9 +54,14 @@ export function Card({ title, icon, onPress, children }: {
   );
 }
 
-export const Empty = ({ text }: { text: string }) => <Text style={s.empty}>{text}</Text>;
+export function Empty({ text }: { text: string }) {
+  const s = useStyles();
+  return <Text style={s.empty}>{text}</Text>;
+}
 
 export function LessonRow({ lesson: l, now }: { lesson: Lesson; now: number }) {
+  const s = useStyles();
+  const C = useTheme();
   const current = now >= l.start && now < l.end;
   const color = subjectColor(l.subject);
   // Hauteur proche de la durée réelle, bornée pour rester lisible.
@@ -81,9 +90,30 @@ export function LessonRow({ lesson: l, now }: { lesson: Lesson; now: number }) {
   );
 }
 
+/** Cours d'une journée, avec les pauses entre eux. */
+export function DayLessons({ lessons, now }: { lessons: Lesson[]; now: number }) {
+  const s = useStyles();
+  return lessons.map((l, i) => {
+    const gap = i ? Math.round((l.start - lessons[i - 1].end) / 60000) : 0;
+    const h = Math.floor(gap / 60), m = gap % 60;
+    return (
+      <View key={l.uid}>
+        {gap >= 10 ? (
+          <View style={s.gap}>
+            <Text style={s.small}>Pause · {[h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ')}</Text>
+          </View>
+        ) : null}
+        <LessonRow lesson={l} now={now} />
+      </View>
+    );
+  });
+}
+
 export function HomeworkRow({ item, onToggle, onPress }: {
   item: Homework; onToggle: () => void; onPress?: () => void;
 }) {
+  const s = useStyles();
+  const C = useTheme();
   return (
     <View style={[s.hw, { borderLeftColor: subjectColor(item.subject) }]}>
       <Pressable style={{ flex: 1 }} onPress={onPress} disabled={!onPress}>
@@ -107,20 +137,24 @@ export function HomeworkRow({ item, onToggle, onPress }: {
 }
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  const s = useStyles();
+  const C = useTheme();
   return (
     <View style={{ gap: 6 }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput accessibilityLabel={label} placeholderTextColor="#8A959A" {...props} style={[s.input, props.style]} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={C.faint} {...props} style={[s.input, props.style]} />
     </View>
   );
 }
 
 export function Button({ label, onPress, kind = 'main' }: {
-  label: string; onPress: () => void; kind?: 'main' | 'danger';
+  label: string; onPress: () => void; kind?: 'main' | 'plain' | 'danger';
 }) {
+  const s = useStyles();
+  const C = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[s.btn, kind === 'danger' && s.btnDanger]}>
-      <Text style={[s.btnText, kind === 'danger' && { color: C.red }]}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} style={[s.btn, kind === 'danger' && s.btnDanger, kind === 'plain' && s.btnPlain]}>
+      <Text style={[s.btnText, kind === 'danger' && { color: C.red }, kind === 'plain' && { color: C.green }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -128,6 +162,7 @@ export function Button({ label, onPress, kind = 'main' }: {
 export function Segments<T extends string | number>({ options, value, onChange }: {
   options: { value: T; label: string }[]; value: T; onChange: (v: T) => void;
 }) {
+  const s = useStyles();
   return (
     <View style={s.segs}>
       {options.map((o) => (
@@ -144,8 +179,8 @@ export function Segments<T extends string | number>({ options, value, onChange }
   );
 }
 
-const s = StyleSheet.create({
-  header: { backgroundColor: C.green, paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+const useStyles = makeStyles((C) => ({
+  header: { backgroundColor: C.fill, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   headerTitle: { color: '#fff', fontSize: 19, fontWeight: '700' },
   headerSub: { color: '#D5EBE2', fontSize: 13, marginTop: 1 },
   iconBtn: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
@@ -154,6 +189,7 @@ const s = StyleSheet.create({
   cardTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: C.greenDark },
   empty: { color: C.muted, padding: 18, textAlign: 'center', fontSize: 14 },
   lesson: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line, backgroundColor: C.card },
+  gap: { paddingVertical: 10, alignItems: 'center', backgroundColor: C.bg },
   hours: { width: 58, paddingVertical: 9, alignItems: 'center', justifyContent: 'space-between' },
   hour: { fontSize: 13, fontWeight: '700', color: C.text },
   hourEnd: { fontSize: 12, color: C.muted },
@@ -162,8 +198,8 @@ const s = StyleSheet.create({
   lessonTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: C.text },
   small: { fontSize: 13, color: C.muted },
   nowText: { fontSize: 12, fontWeight: '700', color: C.green },
-  tag: { backgroundColor: '#E8ECEE', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start' },
-  tagText: { fontSize: 11, fontWeight: '700', color: '#475359' },
+  tag: { backgroundColor: C.tag, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start' },
+  tagText: { fontSize: 11, fontWeight: '700', color: C.tagText },
   hw: { flexDirection: 'row', borderLeftWidth: 5, backgroundColor: C.card, padding: 11, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   hwSubject: { fontSize: 13, fontWeight: '700', color: C.text },
   hwText: { fontSize: 15, color: C.text, marginTop: 4, lineHeight: 20 },
@@ -171,11 +207,12 @@ const s = StyleSheet.create({
   checkText: { fontSize: 11, color: C.muted },
   label: { fontSize: 13, fontWeight: '600', color: C.muted },
   input: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 8, padding: 12, fontSize: 16, color: C.text },
-  btn: { backgroundColor: C.green, borderRadius: 8, padding: 14, alignItems: 'center' },
+  btn: { backgroundColor: C.fill, borderRadius: 8, padding: 14, alignItems: 'center' },
   btnDanger: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.red },
+  btnPlain: { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.green },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   segs: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 8, borderWidth: 1, borderColor: C.green, overflow: 'hidden' },
   seg: { flex: 1, paddingVertical: 10, alignItems: 'center' },
-  segOn: { backgroundColor: C.green },
+  segOn: { backgroundColor: C.fill },
   segText: { color: C.green, fontWeight: '600', fontSize: 14 },
-});
+}));
