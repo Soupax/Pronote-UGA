@@ -28,12 +28,21 @@ Application mobile personnelle pour suivre ses études à l'IUT de Valence (Univ
 
 ## Installation
 
-### Prérequis
+### Télécharger l'APK (Android 7 ou plus)
+
+1. Télécharger le fichier `.apk` de la [dernière version](https://gitlab.iut-valence.fr/soupaa/pronote-uga/-/releases).
+2. L'ouvrir sur le téléphone et autoriser l'installation depuis cette source.
+
+Les données saisies dans Expo Go ne sont pas reprises par l'APK.
+
+### Lancer depuis le code
+
+#### Prérequis
 
 - Node.js 24 LTS
 - Un téléphone avec **Expo Go** compatible avec le SDK 58, sur le même réseau que l'ordinateur
 
-### Lancer l'app
+#### Lancer l'app
 
 ```bash
 npm ci
@@ -139,13 +148,9 @@ Le coffre sécurisé est `expo-secure-store`, qui s'appuie sur le Keystore d'And
 - Pour télécharger un fichier Moodle, le jeton figure dans l'URL : il est chiffré pendant le transport, mais peut apparaître dans les journaux du serveur.
 - Se déconnecter de Moodle sans révoquer laisse le jeton valable côté serveur.
 - Les notes et devoirs n'ont pas de sauvegarde : désinstaller l'app les efface.
-- Expo Go est un environnement de développement ; l'objectif est une installation par APK.
+- Expo Go est un environnement de développement : préférer l'APK pour l'usage courant.
 - L'app utilise le service prévu pour l'application Moodle officielle. L'université peut en modifier ou en bloquer l'accès, et il revient à chacun de vérifier sa charte informatique.
 - Le code n'a pas fait l'objet d'un audit de sécurité indépendant.
-
-### Règles pour contribuer
-
-Ne jamais commiter de mot de passe, de jeton (`glpat-…`, `token=…`) ni de fichier `.ics`. Les fichiers `.env*` et `*.ics` sont ignorés par Git. Un secret exposé doit être révoqué, pas seulement supprimé.
 
 ## État du projet
 
@@ -154,5 +159,5 @@ Ne jamais commiter de mot de passe, de jeton (`glpat-…`, `token=…`) ni de fi
 - [x] Lecture et envoi de mails
 - [ ] Validation complète sur téléphone : pièces jointes envoyées, biométrie, cache, révocation
 - [ ] Coefficients du semestre 2
-- [ ] Icône personnalisée
-- [ ] APK Android
+- [x] Icône personnalisée
+- [x] APK Android (1.0.0)
