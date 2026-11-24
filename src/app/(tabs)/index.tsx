@@ -7,6 +7,7 @@ import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { Card, DayLessons, Empty, Header, HomeworkRow, IconBtn, type IconName } from '@/components/ui';
 import { Logo } from '@/components/logo';
 import { addDays, dayKey, longDay, shortDay, time } from '@/lib/dates';
+import { startMailWatch } from '@/lib/mail-watch';
 import { fmt } from '@/lib/grades';
 import { useStore } from '@/store';
 import { makeStyles, subjectColor, useTheme } from '@/theme';
@@ -37,6 +38,8 @@ export default function Home() {
     clearWantMoodle();
     router.push('/moodle');
   }, [wantMoodle, clearWantMoodle]);
+
+  useEffect(() => startMailWatch(() => router.navigate('/mail')), []);
 
   // Jour affiché : aujourd'hui tant qu'il reste un cours, sinon le prochain jour de cours.
   const next = lessons.find((l) => l.end > now);

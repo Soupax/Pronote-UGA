@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { addDays, dayKey, fromKey, mondayOf, MONTHS } from '@/lib/dates';
+import { addDays, dayKey, DAYS, fromKey, mondayOf, MONTHS } from '@/lib/dates';
 import { makeStyles, useTheme } from '@/theme';
 import { IconBtn } from './ui';
 
@@ -22,6 +22,11 @@ export function Month({ value, onChange, marked }: {
         <IconBtn name="chevron-back" label="Mois précédent" color={C.green} onPress={() => move(-1)} />
         <Text style={s.title}>{MONTHS[d.getMonth()]} {d.getFullYear()}</Text>
         <IconBtn name="chevron-forward" label="Mois suivant" color={C.green} onPress={() => move(1)} />
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <Text key={i} style={s.dow}>{DAYS[(i + 1) % 7].slice(0, 3)}.</Text>
+        ))}
       </View>
       {Array.from({ length: 6 }, (_, w) => (
         <View key={w} style={{ flexDirection: 'row' }}>
@@ -50,6 +55,7 @@ const useStyles = makeStyles((C) => ({
   box: { backgroundColor: C.card, borderRadius: 10, padding: 8, borderWidth: 1, borderColor: C.line },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontSize: 16, fontWeight: '700', color: C.text },
+  dow: { flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '600', color: C.muted, paddingVertical: 6 },
   day: { flex: 1, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, marginTop: 2 },
 }));

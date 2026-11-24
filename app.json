@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pronote UGA",
     "slug": "pronote-uga",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pronoteuga",
@@ -22,7 +22,7 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "output": "single",
@@ -40,8 +40,15 @@
       ],
       "expo-sqlite",
       "expo-secure-store",
-      "expo-notifications",
-      "expo-sharing"
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#009982"
+        }
+      ],
+      "expo-sharing",
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

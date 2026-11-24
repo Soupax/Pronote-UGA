@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, Switch, Text, View } from 'react-native';
 
 import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button, Card, Field, Segments } from '@/components/ui';
 import { purgeCache } from '@/lib/cache';
 import { adeId as parseId } from '@/lib/ical';
+import { canNotifyMail, mailNotifyOn, setMailNotify } from '@/lib/mail-watch';
 import { isRevoked, TOKENS_PAGE } from '@/lib/moodle';
 import { syncReminders } from '@/lib/notifications';
 import type { Theme } from '@/lib/types';
@@ -102,6 +103,22 @@ export default function SettingsScreen() {
   const [error, setError] = useState('');
   const [cleared, setCleared] = useState(false);
 
+  // Relu à chaque retour sur l'écran : la connexion au webmail a pu changer.
+  const [mail, setMail] = useState(() => ({ able: canNotifyMail(), on: mailNotifyOn() }));
+  const readMailState = useCallback(() => setMail({ able: canNotifyMail(), on: mailNotifyOn() }), []);
+  useFocusEffect(readMailState);
+
+  const toggleMail = async (on: boolean) => {
+    setError('');
+    setMail((m) => ({ ...m, on }));
+    try {
+      setError(await setMailNotify(on));
+    } catch {
+      setError('Notifications mail indisponibles sur ce téléphone.');
+    }
+    readMailState();
+  };
+
   const toggle = async (on: boolean) => {
     setError('');
     if (on && !(await syncReminders(homework, true))) {
@@ -150,10 +167,19 @@ export default function SettingsScreen() {
       </Card>
       <MoodleCard />
       {Platform.OS !== 'web' ? (
-        <Card title="Rappels" icon="notifications-outline">
+        <Card title="Notifications" icon="notifications-outline">
           <View style={[inner, { flexDirection: 'row', alignItems: 'center' }]}>
-            <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>La veille à 18 h pour les devoirs non faits</Text>
+            <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>Devoirs non faits, la veille à 18 h</Text>
             <Switch accessibilityLabel="Rappels" value={settings.reminders} onValueChange={toggle} trackColor={{ true: C.green }} />
+          </View>
+          <View style={[inner, { flexDirection: 'row', alignItems: 'center', paddingTop: 0 }]}>
+            <View style={{ flex: 1, gap: 3, opacity: mail.able ? 1 : 0.5 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Nouveaux mails</Text>
+              <Text style={{ color: C.muted, fontSize: 13 }}>
+                {mail.able ? 'Vérifiés toutes les 15 minutes environ, selon Android' : 'Connecte-toi au webmail avec « Rester connecté »'}
+              </Text>
+            </View>
+            <Switch accessibilityLabel="Nouveaux mails" disabled={!mail.able} value={mail.able && mail.on} onValueChange={toggleMail} trackColor={{ true: C.green }} />
           </View>
         </Card>
       ) : null}

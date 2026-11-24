@@ -1,5 +1,5 @@
 import { purgeCache } from './cache';
-import { canLock, clearLocked, clearSecret, loadLocked, loadSecret, saveLocked, saveSecret } from './storage';
+import { canLock, clear, clearLocked, clearSecret, loadLocked, loadSecret, saveLocked, saveSecret } from './storage';
 import {
   authenticate, draftBody, endSession, fullAccount, LoginError, MAIL_HOST, SessionError, soap, toMail, toSummary,
   type Draft, type Mail, type MailSummary, type Session,
@@ -13,6 +13,8 @@ let memory = { account: '', token: '', expires: 0 };
 void clearSecret('mailPassword'); // ancienne version : mot de passe sans verrou biométrique
 
 export const mailAccount = (): string => memory.account || (loadSecret('mailAccount') ?? '');
+/** Compte gardé par « Rester connecté », ou ''. */
+export const keptAccount = (): string => loadSecret('mailAccount') ?? '';
 const mailToken = (): string => memory.token || (loadSecret('mailToken') ?? '');
 
 /**
@@ -54,6 +56,8 @@ export async function mailLogin(user: string, password: string, renewal: Renewal
     return null;
   }
   saveSecret('mailAccount', account);
+  clear('mailSeen'); // autre session : les mails déjà reçus ne sont pas annoncés
+  clear('mailExpired');
   setSession(session);
   let mode: Renewal = renewal;
   if (mode === 'lock') {
@@ -140,6 +144,22 @@ export async function listMail(folder: Folder, offset: number): Promise<{ list: 
     ...(folder === 'sent' ? { recip: '1' } : {}),
   });
   return { list: (r.m ?? []).map((m: any) => toSummary(m, folder === 'sent')), more: !!r.more };
+}
+
+/** Derniers mails non lus, pour l'arrière-plan : ne demande jamais rien à l'utilisateur. */
+export async function unreadInbox(): Promise<MailSummary[]> {
+  const search = async (token: string) => {
+    const r = await soap('Search', NS, { types: 'message', query: 'in:inbox is:unread', sortBy: 'dateDesc', limit: 20, offset: 0 }, token);
+    return ((r.m ?? []) as any[]).map((m) => toSummary(m, false));
+  };
+  const token = loadSecret('mailToken');
+  try {
+    if (token) return await search(token);
+  } catch (e) {
+    if (!(e instanceof SessionError)) throw e;
+  }
+  if (mailRenewal() !== 'auto') throw new SessionError('session expirée'); // pas de biométrie en arrière-plan
+  return search(await renew());
 }
 
 export async function readMail(id: string): Promise<Mail> {

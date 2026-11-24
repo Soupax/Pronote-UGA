@@ -7,6 +7,7 @@ import { FormScreen, goBack } from '@/components/form-screen';
 import { Button, Empty, Field, Header, IconBtn, Segments } from '@/components/ui';
 import { dayKey, shortDay, time } from '@/lib/dates';
 import { listMail, mailAccount, mailExpires, mailLogin, mailLogout, mailRenewal, type Folder, type Renewal } from '@/lib/mail';
+import { mailNotifyOn, markMailSeen, setMailNotify } from '@/lib/mail-watch';
 import { canLock } from '@/lib/storage';
 import { LoginError, MAIL_DOMAIN, type MailSummary } from '@/lib/zimbra';
 import { makeStyles, useTheme } from '@/theme';
@@ -90,6 +91,7 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
       if (n !== seq.current) return;
       setError('');
       setMore(r.more);
+      if (folder === 'inbox' && mailNotifyOn()) markMailSeen(r.list);
       setList((old) => {
         if (!offset) return r.list;
         const ids = new Set(old.map((m) => m.id));
@@ -110,8 +112,10 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
   const logout = () =>
     Alert.alert('Déconnecter le webmail ?', 'La session sera fermée sur le serveur, et les données du webmail effacées de ce téléphone.', [
       { text: 'Annuler', style: 'cancel' },
-      { text: 'Déconnecter', style: 'destructive', onPress: () => void mailLogout().then((ok) =>
-        onLogout(ok ? '' : 'Déconnecté de ce téléphone, mais le serveur n’a pas confirmé la fin de session.')) },
+      { text: 'Déconnecter', style: 'destructive', onPress: () => void mailLogout().then(async (ok) => {
+        await setMailNotify(false).catch(() => {});
+        onLogout(ok ? '' : 'Déconnecté de ce téléphone, mais le serveur n’a pas confirmé la fin de session.');
+      }) },
     ]);
 
   const today = dayKey(Date.now());

@@ -15,8 +15,8 @@ Application mobile personnelle pour suivre ses études à l'IUT de Valence (Univ
 | **Devoirs** | Devoirs personnels et échéances Moodle, état « Fait », retards, rappel la veille à 18 h (facultatif) |
 | **Cours** | Cours Moodle : sections, fichiers, liens et notes visibles dans Moodle |
 | **Notes** | Notes saisies à la main, moyennes par matière et par UE |
-| **Webmail** | Mails Zimbra : lire, écrire, répondre, pièces jointes, corbeille |
-| **Réglages** | Thème clair (par défaut), sombre ou automatique (celui du téléphone), profil, Moodle, rappels, stockage |
+| **Webmail** | Mails Zimbra : lire, écrire, répondre, pièces jointes, corbeille, notifications (APK) |
+| **Réglages** | Thème clair (par défaut), sombre ou automatique (celui du téléphone), profil, Moodle, notifications, stockage |
 | **Impression** | Accès au service d'impression de l'UGA dans le navigateur |
 | **Intranet IUT** | Accès à l'intranet de l'IUT de Valence dans le navigateur |
 
@@ -133,6 +133,7 @@ Le coffre sécurisé est `expo-secure-store`, qui s'appuie sur le Keystore d'And
   - **Automatique** : il est chiffré, mais utilisable par l'app sans demande. C'est le choix le moins protégé.
 - Un mot de passe refusé n'est jamais réessayé en boucle : les identifiants sont effacés, pour éviter de bloquer le compte.
 - La déconnexion demande aussi au serveur de **fermer la session** et signale s'il ne l'a pas confirmé.
+- Les notifications de nouveaux mails sont **désactivées par défaut** et demandent « Rester connecté ». Le téléphone interroge directement le serveur, toutes les 15 minutes au mieux, et affiche l'expéditeur et l'objet. Sans le mode Automatique, elles s'arrêtent à l'expiration de la session.
 - Les mails sont affichés en **texte** : ni script, ni image distante. Pour les mails HTML, l'adresse réelle des liens est affichée.
 
 ### Réseau et fichiers

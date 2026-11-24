@@ -3,6 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 
 export const load = (key: string): string | null => Storage.getItemSync(key);
 export const save = (key: string, value: string): void => Storage.setItemSync(key, value);
+export const clear = (key: string): void => void Storage.removeItemSync(key);
 
 // Jetons et mot de passe du webmail : stockage chiffré par le système.
 export const loadSecret = (key: string): string | null => SecureStore.getItem(key);

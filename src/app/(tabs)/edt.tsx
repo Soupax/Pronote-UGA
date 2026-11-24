@@ -25,17 +25,18 @@ export default function Timetable() {
     return m;
   }, [lessons]);
   const marked = useMemo(() => new Set(byDay.keys()), [byDay]);
-  // Un jour par page ; le dimanche n'apparaît que s'il y a cours.
+  // Un jour par page ; samedi et dimanche n'apparaissent que s'il y a cours.
   const days = useMemo(() => {
     const first = addDays(mondayOf(today), -7 * WEEKS);
     return Array.from({ length: 14 * WEEKS }, (_, i) => addDays(first, i))
-      .filter((k) => fromKey(k).getDay() !== 0 || marked.has(k));
+      .filter((k) => fromKey(k).getDay() % 6 !== 0 || marked.has(k));
   }, [today, marked]);
   const wanted = picked ?? today;
-  const found = days.findIndex((k) => k >= wanted); // dimanche sans cours : lundi
+  const found = days.findIndex((k) => k >= wanted); // week-end sans cours : lundi
   const index = found < 0 ? days.length - 1 : found;
   const day = days[index];
   const monday = mondayOf(day);
+  const week = days.filter((k) => k >= monday && k < addDays(monday, 7));
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -49,8 +50,7 @@ export default function Timetable() {
       />
       <View style={s.week}>
         <IconBtn name="chevron-back" label="Semaine précédente" color={C.green} onPress={() => setDay(addDays(day, -7))} />
-        {Array.from({ length: 6 }, (_, i) => {
-          const k = addDays(monday, i);
+        {week.map((k) => {
           const on = k === day;
           return (
             <Pressable key={k} accessibilityRole="button" accessibilityLabel={longDay(k)} onPress={() => setDay(k)} style={[s.day, on && { backgroundColor: C.fill }]}>
