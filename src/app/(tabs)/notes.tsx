@@ -142,7 +142,7 @@ const useStyles = makeStyles((C) => ({
   hint: { color: C.green, padding: 13, fontSize: 14, textAlign: 'center' },
   add: { color: C.green, fontWeight: '700', fontSize: 14 },
   count: { color: C.muted, fontSize: 12, paddingHorizontal: 14, paddingVertical: 8 },
-  head: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 5, padding: 11, backgroundColor: C.soft },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, borderLeftWidth: 5, padding: 11, backgroundColor: C.soft },
   subject: { fontSize: 13, fontWeight: '700', color: C.text },
   row: { flexDirection: 'row', alignItems: 'center', padding: 11, paddingLeft: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   title: { fontSize: 15, color: C.text },

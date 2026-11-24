@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card, DayLessons, Empty, Header, HomeworkRow, IconBtn, type IconName } from '@/components/ui';
 import { Logo } from '@/components/logo';
@@ -11,17 +11,19 @@ import { fmt } from '@/lib/grades';
 import { useStore } from '@/store';
 import { makeStyles, subjectColor, useTheme } from '@/theme';
 
+const browse = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => Alert.alert('Page inaccessible', 'Aucun navigateur n’a pu l’ouvrir.'));
+
 const SERVICES: { name: string; icon: IconName; open: () => void }[] = [
   {
     name: 'Impression',
     icon: 'print-outline',
-    open: () => void WebBrowser.openBrowserAsync('https://impression.univ-grenoble-alpes.fr/user'),
+    open: () => browse('https://impression.univ-grenoble-alpes.fr/user'),
   },
   { name: 'Webmail', icon: 'mail-outline', open: () => router.push('/mail') },
   {
     name: 'Intranet IUT',
     icon: 'business-outline',
-    open: () => void WebBrowser.openBrowserAsync('https://intranet.iut-valence.fr/'),
+    open: () => browse('https://intranet.iut-valence.fr/'),
   },
 ];
 

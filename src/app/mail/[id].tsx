@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 
-import { FormScreen, goBack } from '@/components/form-screen';
+import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button } from '@/components/ui';
 import { dayKey, longDay, time } from '@/lib/dates';
 import { readMail, trashMail } from '@/lib/mail';
@@ -13,6 +13,7 @@ import { makeStyles, useTheme } from '@/theme';
 
 export default function MailView() {
   const s = useStyles();
+  const goBack = useGoBack();
   const C = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [mail, setMail] = useState<Mail | null>(null);

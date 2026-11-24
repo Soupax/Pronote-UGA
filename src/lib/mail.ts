@@ -10,7 +10,7 @@ const NS = 'urn:zimbraMail';
 // Sans « Rester connecté », la session ne vit qu'ici et disparaît à la fermeture de l'app.
 let memory = { account: '', token: '', expires: 0 };
 
-clearSecret('mailPassword'); // ancienne version : mot de passe sans verrou biométrique
+void clearSecret('mailPassword'); // ancienne version : mot de passe sans verrou biométrique
 
 export const mailAccount = (): string => memory.account || (loadSecret('mailAccount') ?? '');
 const mailToken = (): string => memory.token || (loadSecret('mailToken') ?? '');
@@ -38,7 +38,8 @@ function setSession(x: Session): void {
 
 async function forget(): Promise<void> {
   memory = { account: '', token: '', expires: 0 };
-  for (const k of ['mailAccount', 'mailToken', 'mailExpires', 'mailRenewal', 'mailPasswordAuto']) clearSecret(k);
+  // Attendu : sinon un effacement tardif pourrait emporter la session suivante.
+  await Promise.all(['mailAccount', 'mailToken', 'mailExpires', 'mailRenewal', 'mailPasswordAuto'].map(clearSecret));
   purgeCache(0, ['mail', 'envoi']);
   await clearLocked('mailPasswordLocked').catch(() => {});
 }
@@ -104,6 +105,11 @@ function renew(): Promise<string> {
     }
     try {
       const session = await authenticate(account, password);
+      if (mailAccount() !== account) {
+        // Déconnexion demandée pendant le renouvellement.
+        await endSession(session.token).catch(() => {});
+        throw new SessionError('session fermée');
+      }
       setSession(session);
       return session.token;
     } catch (e) {

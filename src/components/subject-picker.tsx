@@ -41,7 +41,7 @@ export function SubjectPicker({ value, onChange }: { value: Subject | null; onCh
           <Field label="Code" value={code} onChangeText={setCode} placeholder="Ex. R101" autoCapitalize="characters" />
           <Field label="Nom de la matière" value={name} onChangeText={setName} />
           <Button label="Utiliser cette matière" onPress={() => {
-            const c = code.replace(/[\s.]/g, '').toUpperCase().replace('É', 'E');
+            const c = code.replace(/[\s.]/g, '').toUpperCase().replace('É', 'E').replace(/^SAE(\d)0(\d)$/, 'SAE$1$2');
             if (!c || !name.trim()) return;
             onChange(all.find((x) => x.code === c) ?? { code: c, subject: name.trim() });
             setCustom(false);

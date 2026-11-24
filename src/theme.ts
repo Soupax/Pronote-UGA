@@ -18,6 +18,7 @@ const LIGHT = {
   faint: '#A9B3B7',
   line: '#E1E5E7',
   red: '#C62828',
+  redFill: '#C62828', // fond sous du texte blanc
   redSoft: '#FDECEA',
 };
 
@@ -38,6 +39,7 @@ const DARK: Palette = {
   faint: '#5D696E',
   line: '#2C3539',
   red: '#FF8A80',
+  redFill: '#B3362F',
   redSoft: '#3A1F1E',
 };
 

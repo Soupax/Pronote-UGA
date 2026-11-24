@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { FormScreen, goBack } from '@/components/form-screen';
+import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button, Field } from '@/components/ui';
 import { num, semesterOf, ueCoefs } from '@/lib/grades';
 import type { UeCoefs } from '@/lib/types';
@@ -11,6 +11,7 @@ import { useTheme } from '@/theme';
 export default function Coefs() {
   const C = useTheme();
   const { coefs, settings, set } = useStore();
+  const goBack = useGoBack();
   const subjects = useSubjects().filter((x) => (semesterOf(x.code) ?? settings.semester) === settings.semester);
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [error, setError] = useState('');

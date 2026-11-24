@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { FormScreen, goBack } from '@/components/form-screen';
+import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Month } from '@/components/month';
 import { SubjectPicker } from '@/components/subject-picker';
 import { Button, Field } from '@/components/ui';
@@ -15,6 +15,7 @@ const str = (n: number) => String(n).replace('.', ',');
 export default function GradeForm() {
   const { id, code } = useLocalSearchParams<{ id?: string; code?: string }>();
   const { grades, today, set } = useStore();
+  const goBack = useGoBack();
   const subjects = useSubjects();
   const old = grades.find((g) => g.id === id);
   const [subject, setSubject] = useState<Subject | null>(old ? { code: old.code, subject: old.subject } : subjects.find((x) => x.code === code) ?? null);
@@ -23,6 +24,7 @@ export default function GradeForm() {
   const [outOf, setOutOf] = useState(old ? str(old.outOf) : '20');
   const [coef, setCoef] = useState(old ? str(old.coef) : '1');
   const [date, setDate] = useState(old?.date ?? today);
+  const [itemId] = useState(() => old?.id ?? newId()); // un double appui ne crée pas deux entrées
   const [error, setError] = useState('');
 
   const submit = () => {
@@ -31,8 +33,8 @@ export default function GradeForm() {
     if (!(o > 0)) return setError('Le barème doit être supérieur à 0.');
     if (!(v >= 0 && v <= o)) return setError(`La note doit être comprise entre 0 et ${str(o)}.`);
     if (!(c > 0 && Number.isFinite(c))) return setError('Le coefficient doit être supérieur à 0.');
-    const item = { id: old?.id ?? newId(), ...subject, title: title.trim(), value: v, outOf: o, coef: c, date };
-    set('grades', (l) => (old ? l.map((g) => (g.id === old.id ? item : g)) : [...l, item]));
+    const item = { id: itemId, ...subject, title: title.trim(), value: v, outOf: o, coef: c, date };
+    set('grades', (l) => (l.some((g) => g.id === itemId) ? l.map((g) => (g.id === itemId ? item : g)) : [...l, item]));
     goBack();
   };
 

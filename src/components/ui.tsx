@@ -77,7 +77,7 @@ export function LessonRow({ lesson: l, now }: { lesson: Lesson; now: number }) {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Text style={s.lessonTitle}>{l.subject.toUpperCase()}</Text>
           {tag ? (
-            <View style={[s.tag, l.kind === 'Examen' && { backgroundColor: C.red }]}>
+            <View style={[s.tag, l.kind === 'Examen' && { backgroundColor: C.redFill }]}>
               <Text style={[s.tagText, l.kind === 'Examen' && { color: '#fff' }]}>{tag}</Text>
             </View>
           ) : null}

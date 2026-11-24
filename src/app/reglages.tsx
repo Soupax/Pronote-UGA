@@ -4,7 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, Switch, Text, View } from 'react-native';
 
-import { FormScreen, goBack } from '@/components/form-screen';
+import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button, Card, Field, Segments } from '@/components/ui';
 import { purgeCache } from '@/lib/cache';
 import { adeId as parseId } from '@/lib/ical';
@@ -93,6 +93,7 @@ function MoodleCard() {
 export default function SettingsScreen() {
   const C = useTheme();
   const { settings, adeId, homework, set, connectAde } = useStore();
+  const goBack = useGoBack();
   const [name, setName] = useState(settings.name);
   const [lastName, setLastName] = useState(settings.lastName);
   const [group, setGroup] = useState(settings.group);

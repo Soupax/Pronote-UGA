@@ -7,7 +7,9 @@ export const save = (key: string, value: string): void => Storage.setItemSync(ke
 // Jetons et mot de passe du webmail : stockage chiffré par le système.
 export const loadSecret = (key: string): string | null => SecureStore.getItem(key);
 export const saveSecret = (key: string, value: string): void => SecureStore.setItem(key, value);
-export const clearSecret = (key: string): void => void SecureStore.deleteItemAsync(key);
+/** Si la suppression échoue, le secret est au moins remplacé par du vide. */
+export const clearSecret = (key: string): Promise<void> =>
+  SecureStore.deleteItemAsync(key).catch(() => SecureStore.setItem(key, ''));
 
 // Secret verrouillé par empreinte ou visage : le système refuse de le déchiffrer sans l'utilisateur.
 const LOCKED = { requireAuthentication: true, authenticationPrompt: 'Déverrouiller le webmail' };

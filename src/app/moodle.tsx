@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
-import { goBack } from '@/components/form-screen';
+import { useGoBack } from '@/components/form-screen';
 import { Button, Header, IconBtn } from '@/components/ui';
 import { isTokenUrl, launchUrl, readToken } from '@/lib/moodle';
 import { useStore } from '@/store';
@@ -18,6 +18,7 @@ const md5 = (s: string) => digestStringAsync(CryptoDigestAlgorithm.MD5, s);
 export default function MoodleLogin() {
   const C = useTheme();
   const { connectMoodle } = useStore();
+  const goBack = useGoBack();
   const [passport, setPassport] = useState(() => randomUUID());
   const [host, setHost] = useState('');
   const [busy, setBusy] = useState(false);

@@ -114,7 +114,10 @@ export function htmlToText(html: string): string {
     .replace(/<(br|\/p|\/div|\/tr|\/h[1-6]|\/ul|\/ol)\b[^>]*>/gi, '\n')
     .replace(/<[^>]*>/g, '')
     .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (all, e: string) => {
-      if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? all;
+      if (e[0] !== '#') {
+        const c = ENTITIES[e.toLowerCase()];
+        return c ? (/^[A-Z][a-z]/.test(e) ? c.toUpperCase() : c) : all;
+      }
       const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1));
       return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
     })
@@ -130,7 +133,9 @@ export function toMail(m: Json): Mail {
   const attachments: Attachment[] = [];
   const walk = (p: Json) => {
     const content = typeof p.content === 'string' ? p.content : p.content?._content ?? '';
-    if (p.filename && p.cd !== 'inline') attachments.push({ part: p.part, filename: p.filename, mimetype: p.ct ?? '' });
+    // Seules les images du corps (logos de signature) sont masquées : Apple Mail joint aussi des PDF « inline ».
+    const decor = p.cd === 'inline' && p.ci && /^image\//i.test(p.ct ?? '');
+    if (p.filename && !decor) attachments.push({ part: p.part, filename: p.filename, mimetype: p.ct ?? '' });
     else if (p.body && content) {
       if (p.ct === 'text/html') html += content;
       else plain += content;

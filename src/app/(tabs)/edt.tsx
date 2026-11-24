@@ -11,7 +11,8 @@ export default function Timetable() {
   const s = useStyles();
   const C = useTheme();
   const { lessons, today, now, syncing, syncError, refresh } = useStore();
-  const [day, setDay] = useState(today);
+  const [picked, setDay] = useState<string | null>(null); // null : aujourd'hui, même après minuit
+  const day = picked ?? today;
   const [open, setOpen] = useState(false);
   const byDay = useMemo(() => {
     const m = new Map<string, typeof lessons>();
@@ -31,7 +32,7 @@ export default function Timetable() {
         title="Emploi du temps"
         subtitle={longDay(day)}
         right={<>
-          <IconBtn name="today-outline" label="Aujourd'hui" onPress={() => { setDay(today); setOpen(false); }} />
+          <IconBtn name="today-outline" label="Aujourd'hui" onPress={() => { setDay(null); setOpen(false); }} />
           <IconBtn name={open ? 'chevron-up' : 'calendar-outline'} label="Choisir une date" onPress={() => setOpen(!open)} />
         </>}
       />

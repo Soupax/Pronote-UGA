@@ -1,11 +1,19 @@
-import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { router, useNavigation } from 'expo-router';
+import { useCallback, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 
 import { useTheme } from '@/theme';
 import { Header, IconBtn } from './ui';
 
 export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+/** Retour après une attente : sans effet si l'utilisateur a déjà quitté l'écran. */
+export function useGoBack() {
+  const nav = useNavigation();
+  return useCallback(() => {
+    if (nav.isFocused()) goBack();
+  }, [nav]);
+}
 
 export function FormScreen({ title, error, children }: { title: string; error?: string; children: ReactNode }) {
   const C = useTheme();

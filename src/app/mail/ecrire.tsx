@@ -4,10 +4,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
 
-import { FormScreen, goBack } from '@/components/form-screen';
+import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button, Field, IconBtn } from '@/components/ui';
 import { dayKey, shortDay } from '@/lib/dates';
-import { readMail, sendMail } from '@/lib/mail';
+import { mailAccount, readMail, sendMail } from '@/lib/mail';
 import { uploadFile, type PickedFile } from '@/lib/upload';
 import { parseRecipients, type Mail } from '@/lib/zimbra';
 import { makeStyles, useTheme } from '@/theme';
@@ -17,6 +17,7 @@ const size = (n?: number) =>
 
 export default function Compose() {
   const s = useStyles();
+  const goBack = useGoBack();
   const C = useTheme();
   const { reply } = useLocalSearchParams<{ reply?: string }>();
   const [origin, setOrigin] = useState<Mail | null>(null);
@@ -35,7 +36,9 @@ export default function Compose() {
     readMail(reply).then((m) => {
       if (!live) return;
       setOrigin(m);
-      setTo(m.replyTo?.a ?? m.from?.a ?? '');
+      // Réponse à un message envoyé : au destinataire, pas à soi-même.
+      const mine = m.from?.a.toLowerCase() === mailAccount();
+      setTo(mine ? m.to.map((x) => x.a).join(', ') : m.replyTo?.a ?? m.from?.a ?? '');
       setSubject(/^re\s*:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`);
       const quote = m.text.split('\n').map((l) => `> ${l}`).join('\n');
       setText(`\n\nLe ${shortDay(dayKey(m.date))}, ${m.from?.p || m.from?.a || ''} a écrit :\n${quote}`);

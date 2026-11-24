@@ -104,6 +104,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const busy = useRef(false);
+  const queued = useRef<(() => Promise<void>) | null>(null); // connexion faite pendant une actualisation
+  const lastToken = useRef('');
 
   // Enregistre uniquement ce qui a changé.
   const saved = useRef(data);
@@ -117,7 +119,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const forgetMoodle = useCallback(() => {
-    clearSecret('moodleToken');
+    void clearSecret('moodleToken');
     purgeCache(0, ['moodle']);
     setToken('');
   }, []);
@@ -133,7 +135,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         await fn();
       } catch (e) {
-        if (e instanceof TokenError) forgetMoodle();
+        // Seulement si ce jeton n'a pas été remplacé entre-temps.
+        if (e instanceof TokenError && loadSecret('moodleToken') === moodleToken) forgetMoodle();
         errors.push(`${label} : ${e instanceof Error ? e.message : 'échec'}`);
       }
     };
@@ -141,8 +144,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await attempt('Emploi du temps', async () => {
         const fresh = parseAde(await download(urlOf(adeId)));
         if (!fresh.length) throw new Error('agenda vide, anciens cours conservés');
-        set('lessons', (old) => mergeLessons(old, fresh, fromKey(today).getTime()));
-        set('syncedAt', () => Date.now());
+        // Réponse ignorée si l'emploi du temps a changé pendant le chargement.
+        setData((d) => d.adeId !== adeId ? d : {
+          ...d, lessons: mergeLessons(d.lessons, fresh, fromKey(today).getTime()), syncedAt: Date.now(),
+        });
       });
     }
     if (moodleToken && moodleUser) {
@@ -151,19 +156,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           fetchCourses(moodleToken, moodleUser),
           deadlines(moodleToken, Date.now(), dayKey),
         ]);
-        set('courses', () => list.filter((c) => !c.hidden));
-        set('homework', (old) => mergeMoodle(old, fresh, today));
+        // Réponse ignorée si l'utilisateur s'est déconnecté pendant le chargement.
+        setData((d) => d.moodleUser !== moodleUser ? d : {
+          ...d, courses: list.filter((c) => !c.hidden), homework: mergeMoodle(d.homework, fresh, today),
+        });
       });
     }
     setSyncError(errors.join('\n'));
     setSyncing(false);
     busy.current = false;
-  }, [adeId, moodleToken, moodleUser, set, forgetMoodle]);
+    const next = queued.current;
+    queued.current = null;
+    if (next) void next();
+  }, [adeId, moodleToken, moodleUser, forgetMoodle]);
 
   // Ménage : tout au démarrage, puis ce qui a plus d'une heure à chaque retour dans l'app.
   useEffect(() => {
     purgeCache();
-    clearSecret('moodleUrl'); // lien iCal de la V1, devenu inutile
+    void clearSecret('moodleUrl'); // lien iCal de la V1, devenu inutile
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') purgeCache(3600000);
     });
@@ -171,7 +181,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    // Jeton perdu : rien de nouveau à charger, et le message d'erreur doit rester affiché.
+    const dropped = lastToken.current !== '' && moodleToken === '';
+    lastToken.current = moodleToken;
+    if (dropped) queued.current = null;
+    else if (busy.current) queued.current = refresh;
+    else void refresh();
     const tick = setInterval(() => setNow(Date.now()), 60000);
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') {
@@ -183,7 +198,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       clearInterval(tick);
       sub.remove();
     };
-  }, [refresh]);
+  }, [refresh, moodleToken]);
 
   const { homework, settings } = data;
   useEffect(() => {
