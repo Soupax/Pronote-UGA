@@ -10,15 +10,24 @@ Application mobile personnelle pour suivre ses études à l'IUT de Valence (Univ
 
 | Écran | Contenu |
 |---|---|
-| **Accueil** | Cours du jour ou du prochain jour de cours, pauses, devoirs des 14 prochains jours, dernières notes, services |
-| **EDT** | Emploi du temps ADE par jour, salles, enseignants, examens, calendrier, glissement d'un jour à l'autre. Consultable hors ligne une fois chargé |
+| **Accueil** | Cours du jour ou du prochain jour de cours, pauses, devoirs des 14 prochains jours, dernières notes, services. Accueil personnalisé avec le prénom et le nom |
+| **EDT** | Emploi du temps ADE par jour : salles, enseignants, examens. Glisser pour changer de jour (week-ends sans cours sautés), calendrier du mois. Consultable hors ligne une fois chargé |
 | **Devoirs** | Devoirs personnels et échéances Moodle, état « Fait », retards, rappel la veille à 18 h (facultatif) |
 | **Cours** | Cours Moodle : sections, fichiers, liens et notes visibles dans Moodle |
 | **Notes** | Notes saisies à la main, moyennes par matière et par UE |
-| **Webmail** | Mails Zimbra : lire, écrire, répondre, pièces jointes, corbeille, notifications (APK) |
+| **Webmail** | Mails Zimbra : lire, écrire, répondre, pièces jointes, corbeille |
+| **Notifications** | Nouveaux mails et devoirs du lendemain, à activer dans les réglages |
 | **Réglages** | Thème clair (par défaut), sombre ou automatique (celui du téléphone), profil, Moodle, notifications, stockage |
 | **Impression** | Accès au service d'impression de l'UGA dans le navigateur |
 | **Intranet IUT** | Accès à l'intranet de l'IUT de Valence dans le navigateur |
+
+On passe d'une page à l'autre en glissant, sauf dans l'EDT.
+
+### Notifications
+
+- **Devoirs** : rappel la veille à 18 h pour ceux qui ne sont pas faits.
+- **Nouveaux mails** (APK uniquement) : expéditeur et objet, vérifiés toutes les 15 minutes environ, quand l'app est en arrière-plan. L'option est grisée tant que le webmail n'est pas connecté avec « Rester connecté ».
+- Android peut retarder les vérifications. Si elles n'arrivent pas, mettre la batterie de l'app sur « Sans restriction ». « Forcer l'arrêt » les suspend jusqu'à la prochaine ouverture.
 
 ### Calcul des notes
 
@@ -74,9 +83,12 @@ ADE ne publie que les cours à venir : l'app conserve elle-même l'historique à
 
 ### Technologies
 
-Expo SDK 58, React Native, TypeScript et Expo Router.
+Expo SDK 58, React Native, TypeScript et Expo Router. Les mails sont vérifiés en arrière-plan avec WorkManager (`expo-background-task`).
 
 ```text
+index.js          entrée : tâche d'arrière-plan, puis interface
+plugins/          réglages de compilation Android
+scripts/          publication des versions
 src/
 ├── app/          écrans et navigation
 │   ├── (tabs)/   accueil, EDT, devoirs, cours, notes
