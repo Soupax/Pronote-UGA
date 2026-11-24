@@ -36,7 +36,7 @@ export default function Welcome() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Header title="Bienvenue" subtitle="Configuration de l’app" />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-        <Logo stacked />
+        <Logo />
         <Field label="Prénom" value={first} onChangeText={setFirst} autoCapitalize="words" autoComplete="given-name" />
         <Field label="Nom" value={last} onChangeText={setLast} autoCapitalize="words" autoComplete="family-name" />
         <Field label="Identifiant de l’emploi du temps" value={input} onChangeText={setInput} placeholder="Ex. 73758" autoCapitalize="none" autoCorrect={false} />

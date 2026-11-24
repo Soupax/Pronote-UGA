@@ -55,7 +55,10 @@ export default function Home() {
       <Header
         title={`Bonjour ${settings.name} ${settings.lastName}`}
         subtitle={settings.group}
-        right={<IconBtn name="settings-outline" label="Réglages" onPress={() => router.push('/reglages')} />}
+        right={<>
+          <Logo small />
+          <IconBtn name="settings-outline" label="Réglages" onPress={() => router.push('/reglages')} />
+        </>}
       />
       <ScrollView
         contentContainerStyle={{ padding: 12, gap: 12 }}
@@ -97,8 +100,8 @@ export default function Home() {
             ))}
           </View>
         </Card>
-        <Logo />
         {syncedAt ? <Text style={s.sync}>Emploi du temps actualisé le {shortDay(dayKey(syncedAt))} à {time(syncedAt)}</Text> : null}
+        <Text style={s.sync}>Code par Claude · Idée par Alex SOUPA</Text>
       </ScrollView>
     </View>
   );

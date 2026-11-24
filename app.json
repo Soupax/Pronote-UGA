@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pronote UGA",
     "slug": "pronote-uga",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pronoteuga",
@@ -22,7 +22,7 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 1
+      "versionCode": 2
     },
     "web": {
       "output": "single",

@@ -13,7 +13,7 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'notes', title: 'Notes', icon: 'stats-chart' },
 ];
 
-/** Barre en bas, et glissement à gauche ou à droite pour changer de page. */
+/** Barre en bas, et glissement à gauche ou à droite pour changer de page (sauf dans l'EDT). */
 export default function TabsLayout() {
   const C = useTheme();
   const { bottom } = useSafeAreaInsets();
@@ -36,6 +36,7 @@ export default function TabsLayout() {
       {TABS.map((t) => (
         <TopTabs.Screen key={t.name} name={t.name} options={{
           title: t.title,
+          swipeEnabled: t.name !== 'edt', // l'EDT glisse d'un jour à l'autre
           tabBarIcon: ({ color }: { color: any }) => <Ionicons name={t.icon} color={color} size={22} />,
         }} />
       ))}

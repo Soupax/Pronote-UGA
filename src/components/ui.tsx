@@ -18,7 +18,7 @@ export function Header({ title, subtitle, left, right }: {
     <View style={[s.header, { paddingTop: top, height: top + 64 }]}>
       {left}
       <View style={{ flex: 1 }}>
-        <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
+        <Text style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{title}</Text>
         {subtitle ? <Text style={s.headerSub} numberOfLines={1}>{subtitle}</Text> : null}
       </View>
       {right}
@@ -121,7 +121,11 @@ export function HomeworkRow({ item, onToggle, onPress }: {
           <Text style={[s.hwSubject, { flexShrink: 1 }]}>{item.subject.toUpperCase()}</Text>
           {item.source === 'moodle' ? <View style={s.tag}><Text style={s.tagText}>Moodle</Text></View> : null}
         </View>
-        <Text style={[s.hwText, item.done && { color: C.muted, textDecorationLine: 'line-through' }]}>{item.text}</Text>
+        {/* Clé : Android n'applique pas toujours un changement de texte barré sur un texte déjà affiché. */}
+        <Text key={item.done ? 'fait' : 'afaire'}
+          style={[s.hwText, item.done ? { color: C.muted, textDecorationLine: 'line-through' } : { textDecorationLine: 'none' }]}>
+          {item.text}
+        </Text>
       </Pressable>
       <Pressable
         onPress={onToggle}

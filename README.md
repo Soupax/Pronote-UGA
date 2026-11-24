@@ -11,7 +11,7 @@ Application mobile personnelle pour suivre ses études à l'IUT de Valence (Univ
 | Écran | Contenu |
 |---|---|
 | **Accueil** | Cours du jour ou du prochain jour de cours, pauses, devoirs des 14 prochains jours, dernières notes, services |
-| **EDT** | Emploi du temps ADE par jour, salles, enseignants, examens, calendrier. Consultable hors ligne une fois chargé |
+| **EDT** | Emploi du temps ADE par jour, salles, enseignants, examens, calendrier, glissement d'un jour à l'autre. Consultable hors ligne une fois chargé |
 | **Devoirs** | Devoirs personnels et échéances Moodle, état « Fait », retards, rappel la veille à 18 h (facultatif) |
 | **Cours** | Cours Moodle : sections, fichiers, liens et notes visibles dans Moodle |
 | **Notes** | Notes saisies à la main, moyennes par matière et par UE |
@@ -160,4 +160,4 @@ Le coffre sécurisé est `expo-secure-store`, qui s'appuie sur le Keystore d'And
 - [ ] Validation complète sur téléphone : pièces jointes envoyées, biométrie, cache, révocation
 - [ ] Coefficients du semestre 2
 - [x] Icône personnalisée
-- [x] APK Android (1.0.0)
+- [x] APK Android
