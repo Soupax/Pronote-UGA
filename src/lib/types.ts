@@ -1,0 +1,45 @@
+export type LessonKind = 'CM' | 'TD' | 'TP' | 'Examen' | 'Cours';
+
+export type Lesson = {
+  uid: string;
+  start: number; // ms
+  end: number;
+  code: string; // ex. R107, SAE12
+  subject: string; // ex. Programmation
+  fullName: string;
+  kind: LessonKind;
+  detail: string; // précision du titre (« Tiers temps »…)
+  room: string;
+  teacher: string;
+};
+
+export type Homework = {
+  id: string;
+  code: string;
+  subject: string;
+  text: string;
+  due: string; // AAAA-MM-JJ
+  done: boolean;
+  source: 'perso' | 'moodle';
+};
+
+export type Grade = {
+  id: string;
+  code: string;
+  subject: string;
+  title: string;
+  value: number;
+  outOf: number;
+  coef: number;
+  date: string; // AAAA-MM-JJ
+};
+
+/** Coefficients d'une matière dans chaque UE : [UE1, UE2, UE3]. */
+export type UeCoefs = [number, number, number];
+
+export type Settings = {
+  name: string;
+  group: string;
+  semester: 1 | 2;
+  reminders: boolean;
+};
