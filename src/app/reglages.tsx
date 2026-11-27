@@ -2,15 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Switch, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 import { FormScreen, useGoBack } from '@/components/form-screen';
-import { Button, Card, Field, Segments } from '@/components/ui';
+import { Button, Card, Field, Segments, Toggle } from '@/components/ui';
+import { alert } from '@/lib/alert';
 import { purgeCache } from '@/lib/cache';
+import { desktop, thisDevice, type DesktopSettings } from '@/lib/desktop';
 import { adeId as parseId } from '@/lib/ical';
 import { canNotifyMail, mailNotifyOn, setMailNotify } from '@/lib/mail-watch';
 import { isRevoked, TOKENS_PAGE } from '@/lib/moodle';
 import { syncReminders } from '@/lib/notifications';
+import { onResume } from '@/lib/resume';
 import type { Theme } from '@/lib/types';
 import { useStore } from '@/store';
 import { useTheme } from '@/theme';
@@ -29,31 +32,6 @@ function MoodleCard() {
   const [status, setStatus] = useState('');
   const waiting = useRef(false); // page de révocation ouverte
 
-  // Au retour de la page Moodle, l'app vérifie seule que la clé est bien révoquée.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', async (s) => {
-      if (s !== 'active' || !waiting.current) return;
-      waiting.current = false;
-      setStatus('Vérification auprès de Moodle…');
-      try {
-        if (await isRevoked(moodleToken)) {
-          setStatus('');
-          disconnectMoodle();
-          Alert.alert('C’est fait', 'Moodle confirme que l’accès est révoqué. Tu es déconnecté.');
-          return;
-        }
-        setStatus('');
-        Alert.alert('Accès toujours actif', 'La clé n’a pas été réinitialisée sur Moodle.', [
-          { text: 'Plus tard', style: 'cancel' },
-          { text: 'Rouvrir Moodle', onPress: () => void openPage() },
-        ]);
-      } catch {
-        setStatus('Vérification impossible. Réessaie avec une connexion.');
-      }
-    });
-    return () => sub.remove();
-  }, [moodleToken, disconnectMoodle]);
-
   const openPage = async () => {
     waiting.current = true;
     try {
@@ -64,8 +42,30 @@ function MoodleCard() {
     }
   };
 
+  // Au retour de la page Moodle, l'app vérifie seule que la clé est bien révoquée.
+  useEffect(() => onResume(async () => {
+    if (!waiting.current) return;
+    waiting.current = false;
+    setStatus('Vérification auprès de Moodle…');
+    try {
+      if (await isRevoked(moodleToken)) {
+        setStatus('');
+        disconnectMoodle();
+        alert('C’est fait', 'Moodle confirme que l’accès est révoqué. Tu es déconnecté.');
+        return;
+      }
+      setStatus('');
+      alert('Accès toujours actif', 'La clé n’a pas été réinitialisée sur Moodle.', [
+        { text: 'Plus tard', style: 'cancel' },
+        { text: 'Rouvrir Moodle', onPress: () => void openPage() },
+      ]);
+    } catch {
+      setStatus('Vérification impossible. Réessaie avec une connexion.');
+    }
+  }), [moodleToken, disconnectMoodle]);
+
   const logout = () =>
-    Alert.alert(
+    alert(
       'Se déconnecter de Moodle ?',
       'Pour couper aussi l’accès côté Moodle, choisis « Révoquer » : sur la page qui s’ouvre, réinitialise la clé du service mobile, puis reviens ici. L’app Moodle officielle devra sans doute se reconnecter.',
       [
@@ -108,13 +108,29 @@ export default function SettingsScreen() {
   const readMailState = useCallback(() => setMail({ able: canNotifyMail(), on: mailNotifyOn() }), []);
   useFocusEffect(readMailState);
 
+  // Ordinateur : arrière-plan et lancement avec la session.
+  const [pc, setPc] = useState<DesktopSettings | null>(null);
+  useEffect(() => {
+    desktop?.getSettings().then(setPc, () => {});
+  }, []);
+  const changePc = (patch: Partial<Pick<DesktopSettings, 'background' | 'autostart'>>) => {
+    setPc((p) => (p ? { ...p, ...patch } : p));
+    desktop?.setSettings(patch).then(setPc, () => setError('Réglage impossible à enregistrer.'));
+  };
+  /** Les notifications n'arrivent que si l'app tourne : elle reste donc en arrière-plan. */
+  const keepRunning = () => {
+    if (desktop && pc && !pc.background) changePc({ background: true });
+  };
+
   const toggleMail = async (on: boolean) => {
     setError('');
     setMail((m) => ({ ...m, on }));
     try {
-      setError(await setMailNotify(on));
+      const why = await setMailNotify(on);
+      setError(why);
+      if (on && !why) keepRunning();
     } catch {
-      setError('Notifications mail indisponibles sur ce téléphone.');
+      setError(`Notifications mail indisponibles sur ${thisDevice}.`);
     }
     readMailState();
   };
@@ -126,6 +142,7 @@ export default function SettingsScreen() {
       return;
     }
     set('settings', (p) => ({ ...p, reminders: on }));
+    if (on) keepRunning();
   };
 
   const submit = async () => {
@@ -166,26 +183,64 @@ export default function SettingsScreen() {
         </View>
       </Card>
       <MoodleCard />
-      {Platform.OS !== 'web' ? (
+      {Platform.OS !== 'web' || desktop ? (
         <Card title="Notifications" icon="notifications-outline">
           <View style={[inner, { flexDirection: 'row', alignItems: 'center' }]}>
             <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>Devoirs non faits, la veille à 18 h</Text>
-            <Switch accessibilityLabel="Rappels" value={settings.reminders} onValueChange={toggle} trackColor={{ true: C.green }} />
+            <Toggle label="Rappels" value={settings.reminders} onChange={toggle} />
           </View>
           <View style={[inner, { flexDirection: 'row', alignItems: 'center', paddingTop: 0 }]}>
             <View style={{ flex: 1, gap: 3, opacity: mail.able ? 1 : 0.5 }}>
               <Text style={{ color: C.text, fontSize: 15 }}>Nouveaux mails</Text>
               <Text style={{ color: C.muted, fontSize: 13 }}>
-                {mail.able ? 'Vérifiés toutes les 15 minutes environ, selon Android' : 'Connecte-toi au webmail avec « Rester connecté »'}
+                {!mail.able ? 'Connecte-toi au webmail avec « Rester connecté »'
+                  : desktop ? 'Vérifiés toutes les 15 minutes, tant que l’app est ouverte'
+                  : 'Vérifiés toutes les 15 minutes environ, selon Android'}
               </Text>
             </View>
-            <Switch accessibilityLabel="Nouveaux mails" disabled={!mail.able} value={mail.able && mail.on} onValueChange={toggleMail} trackColor={{ true: C.green }} />
+            <Toggle label="Nouveaux mails" disabled={!mail.able} value={mail.able && mail.on} onChange={toggleMail} />
+          </View>
+        </Card>
+      ) : null}
+      {desktop && pc ? (
+        <Card title="Ordinateur" icon="desktop-outline">
+          <View style={[inner, { flexDirection: 'row', alignItems: 'center' }]}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Continuer en arrière-plan</Text>
+              <Text style={{ color: C.muted, fontSize: 13 }}>
+                Fermer la fenêtre garde l’app près de l’horloge, pour les notifications. Pour quitter : clic droit sur son icône, ou Ctrl+Q.
+              </Text>
+            </View>
+            <Toggle label="Continuer en arrière-plan" value={pc.background} onChange={(background) => changePc({ background })} />
+          </View>
+          {pc.autostartAvailable ? (
+            <View style={[inner, { flexDirection: 'row', alignItems: 'center', paddingTop: 0 }]}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: C.text, fontSize: 15 }}>Lancer à l’ouverture de session</Text>
+                <Text style={{ color: C.muted, fontSize: 13 }}>L’app démarre réduite, sans ouvrir sa fenêtre.</Text>
+              </View>
+              <Toggle label="Lancer à l’ouverture de session" value={pc.autostart} onChange={(autostart) => changePc({ autostart })} />
+            </View>
+          ) : null}
+          {!desktop.secret.encrypted ? (
+            <View style={[inner, { paddingTop: 0 }]}>
+              <Text style={{ color: C.red, fontSize: 13 }}>
+                Aucun trousseau sécurisé (KWallet ou GNOME Keyring) : les connexions Moodle et webmail sont oubliées à la fermeture.
+              </Text>
+            </View>
+          ) : null}
+          <View style={[inner, { paddingTop: 0 }]}>
+            <Text style={{ color: C.muted, fontSize: 12 }}>Version {desktop.version} · F5 actualise · Ctrl + et Ctrl − changent la taille du texte</Text>
           </View>
         </Card>
       ) : null}
       <Card title="Stockage" icon="folder-outline">
         <View style={inner}>
-          <Text style={{ color: C.muted, fontSize: 13 }}>Désinstaller l’app efface les devoirs, les notes et l’historique des cours.</Text>
+          <Text style={{ color: C.muted, fontSize: 13 }}>
+            {!desktop ? 'Désinstaller l’app efface les devoirs, les notes et l’historique des cours.'
+              : desktop.platform === 'win32' ? 'Désinstaller l’app efface les devoirs, les notes, l’historique des cours et les connexions.'
+              : 'Les devoirs, les notes et l’historique des cours sont dans ~/.config/Pronote UGA ; supprimer l’AppImage ne les efface pas.'}
+          </Text>
           <Button kind="plain" label={cleared ? 'Fichiers temporaires effacés' : 'Effacer les fichiers temporaires'} onPress={() => { purgeCache(); setCleared(true); }} />
         </View>
       </Card>

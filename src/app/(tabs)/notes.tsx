@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Empty, Header, IconBtn, Segments } from '@/components/ui';
 import { shortDay } from '@/lib/dates';
+import { press } from '@/lib/desktop';
+import { page, useWide } from '@/lib/layout';
 import { fmt, overall, poleAverage, semesterOf, subjectAverages, ueAverage, ueCoefs, type SubjectAverage } from '@/lib/grades';
 import { S1, UE_NAMES } from '@/lib/s1';
 import type { Grade } from '@/lib/types';
@@ -15,6 +17,7 @@ const UE = [0, 1, 2] as const;
 export default function Grades() {
   const s = useStyles();
   const C = useTheme();
+  const wide = useWide(); // ordinateur : matières sur deux colonnes
   const { grades, coefs, settings, set } = useStore();
   const [view, setView] = useState<'subject' | 'ue' | 'date'>('subject');
   const shown = grades.filter((g) => (semesterOf(g.code) ?? settings.semester) === settings.semester);
@@ -45,13 +48,67 @@ export default function Grades() {
     </Pressable>
   );
 
+  const subjectBox = (x: SubjectAverage) => (
+    <View key={x.code} style={s.box}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Ajouter une note : ${x.subject}`}
+        onPress={() => add(x.code)} style={[s.head, { borderLeftColor: subjectColor(x.subject) }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.subject}>{x.subject.toUpperCase()}</Text>
+          <Text style={s.small}>{label(x.code)}</Text>
+        </View>
+        {x.average === null
+          ? <Text style={s.add}>+ Note</Text>
+          : <Text style={s.value}>{fmt(x.average)}</Text>}
+      </Pressable>
+      {[...x.grades].sort((a, b) => b.date.localeCompare(a.date)).map((g) => row(g, false))}
+    </View>
+  );
+
+  const ueBox = (u: (typeof UE)[number], list: SubjectAverage[]) => (
+    <View key={u} style={s.box}>
+      <View style={s.avg}>
+        <Text style={s.avgLabel}>UE {settings.semester}.{u + 1} · {UE_NAMES[u]}</Text>
+        <Text style={s.avgValue}>{fmt(ueAverage(subjects, coefs, u))}</Text>
+      </View>
+      <Text style={s.count}>
+        {list.filter((x) => x.average !== null).length}/{list.length} matières notées · la moyenne ne compte que celles-ci
+      </Text>
+      {list.map((x) => (
+        <Pressable key={x.code} accessibilityRole="button" onPress={() => add(x.code)} style={s.row}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={s.title}>{x.subject}</Text>
+            <Text style={s.small}>{label(x.code)} · coef. {String(ueCoefs(x.code, coefs)[u]).replace('.', ',')}</Text>
+          </View>
+          <Text style={s.value}>{fmt(x.average)}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  // Ordinateur : deux colonnes équilibrées selon le nombre de lignes de chaque bloc.
+  const columns = (items: [ReactNode, number][]) => {
+    if (!wide) return items.map(([node]) => node);
+    const cols: ReactNode[][] = [[], []];
+    const size = [0, 0];
+    for (const [node, weight] of items) {
+      const i = size[0] <= size[1] ? 0 : 1;
+      cols[i].push(node);
+      size[i] += weight;
+    }
+    return (
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+        {cols.map((c, i) => <View key={i} style={{ flex: 1, gap: 12, minWidth: 0 }}>{c}</View>)}
+      </View>
+    );
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title="Notes" subtitle={`Semestre ${settings.semester}`} right={<>
         <IconBtn name="options-outline" label="Coefficients des UE" onPress={() => router.push('/coefs')} />
         <IconBtn name="add" label="Ajouter une note" onPress={() => router.push('/note')} />
       </>} />
-      <ScrollView contentContainerStyle={{ padding: 12, gap: 12 }}>
+      <ScrollView contentContainerStyle={[{ padding: 12, gap: 12 }, wide && { padding: 18 }, page(1100)]}>
         <Segments value={settings.semester} onChange={(semester) => set('settings', (p) => ({ ...p, semester }))}
           options={[{ value: 1 as 1 | 2, label: 'Semestre 1' }, { value: 2 as 1 | 2, label: 'Semestre 2' }]} />
         <Segments value={view} onChange={setView}
@@ -82,48 +139,15 @@ export default function Grades() {
               </Pressable>
             )}
           </View>
-        ) : <Empty text="Aucune note ce semestre. Appuie sur + pour en ajouter une." />}
+        ) : <Empty text={`Aucune note ce semestre. ${press} sur + pour en ajouter une.`} />}
 
         {view === 'subject'
-          ? subjects.map((x) => (
-            <View key={x.code} style={s.box}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Ajouter une note : ${x.subject}`}
-                onPress={() => add(x.code)} style={[s.head, { borderLeftColor: subjectColor(x.subject) }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.subject}>{x.subject.toUpperCase()}</Text>
-                  <Text style={s.small}>{label(x.code)}</Text>
-                </View>
-                {x.average === null
-                  ? <Text style={s.add}>+ Note</Text>
-                  : <Text style={s.value}>{fmt(x.average)}</Text>}
-              </Pressable>
-              {[...x.grades].sort((a, b) => b.date.localeCompare(a.date)).map((g) => row(g, false))}
-            </View>
-          ))
+          ? columns(subjects.map((x) => [subjectBox(x), 2 + x.grades.length]))
           : view === 'ue'
-          ? UE.map((u) => {
+          ? columns(UE.flatMap((u) => {
             const list = subjects.filter((x) => ueCoefs(x.code, coefs)[u] > 0);
-            return list.length ? (
-              <View key={u} style={s.box}>
-                <View style={s.avg}>
-                  <Text style={s.avgLabel}>UE {settings.semester}.{u + 1} · {UE_NAMES[u]}</Text>
-                  <Text style={s.avgValue}>{fmt(ueAverage(subjects, coefs, u))}</Text>
-                </View>
-                <Text style={s.count}>
-                  {list.filter((x) => x.average !== null).length}/{list.length} matières notées · la moyenne ne compte que celles-ci
-                </Text>
-                {list.map((x) => (
-                  <Pressable key={x.code} accessibilityRole="button" onPress={() => add(x.code)} style={s.row}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={s.title}>{x.subject}</Text>
-                      <Text style={s.small}>{label(x.code)} · coef. {String(ueCoefs(x.code, coefs)[u]).replace('.', ',')}</Text>
-                    </View>
-                    <Text style={s.value}>{fmt(x.average)}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null;
-          })
+            return list.length ? [[ueBox(u, list), 3 + list.length]] : [];
+          }))
           : shown.length
             ? <View style={s.box}>{[...shown].sort((a, b) => b.date.localeCompare(a.date)).map((g) => row(g, true))}</View>
             : null}

@@ -2,24 +2,13 @@ import { isRunningInExpoGo } from 'expo';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 
-import { keptAccount, unreadInbox } from './mail';
-import { clear, load, save } from './storage';
-import { LoginError, SessionError, type MailSummary } from './zimbra';
+import { canNotifyMail, checkMail, mailNotifyOn, resetMailCheck } from './mail-check';
+import { clear, save } from './storage';
+
+export { canNotifyMail, mailNotifyOn, markMailSeen } from './mail-check';
 
 const TASK = 'mail-check';
 const CHANNEL = 'mail';
-
-// Clés : mailNotify (choix), mailSeen (date du dernier mail connu), mailExpired (expiration déjà signalée).
-export const mailNotifyOn = (): boolean => load('mailNotify') === '1';
-
-/** Il faut une session gardée sur le téléphone : sans elle, rien ne peut tourner en arrière-plan. */
-export const canNotifyMail = (): boolean => keptAccount() !== '';
-
-/** Mails déjà affichés dans l'app : inutile de les notifier. */
-export function markMailSeen(list: MailSummary[]): void {
-  const latest = Math.max(0, ...list.map((m) => m.date));
-  if (latest > Number(load('mailSeen') ?? 0)) save('mailSeen', String(latest));
-}
 
 async function notify(id: string, title: string, body: string): Promise<void> {
   const N = await import('expo-notifications');
@@ -30,30 +19,7 @@ async function notify(id: string, title: string, body: string): Promise<void> {
   });
 }
 
-async function check(): Promise<void> {
-  const account = keptAccount();
-  if (!mailNotifyOn() || !account) return;
-  let list: MailSummary[];
-  try {
-    list = await unreadInbox();
-  } catch (e) {
-    // Signalé une seule fois ; les pannes de réseau restent silencieuses.
-    if ((e instanceof SessionError || e instanceof LoginError) && load('mailExpired') !== '1') {
-      save('mailExpired', '1');
-      await notify('mail-expired', 'Session webmail expirée', 'Reconnecte-toi pour recevoir à nouveau les notifications.');
-    }
-    return;
-  }
-  // Désactivé, déconnecté ou changé de compte pendant la vérification.
-  if (!mailNotifyOn() || keptAccount() !== account) return;
-  clear('mailExpired');
-  const seen = load('mailSeen');
-  if (seen === null) save('mailSeen', '1'); // point de départ : les mails déjà présents ne sont pas annoncés
-  const fresh = seen === null ? [] : list.filter((m) => m.date > Number(seen));
-  markMailSeen(list);
-  if (fresh.length > 3) await notify('mail-many', `${fresh.length} nouveaux mails`, fresh.map((m) => m.who).join(', '));
-  else for (const m of fresh) await notify(`mail-${m.id}`, m.who, m.subject);
-}
+const check = () => checkMail(notify);
 
 TaskManager.defineTask(TASK, async () => {
   try {
@@ -89,8 +55,7 @@ export async function setMailNotify(on: boolean): Promise<string> {
     return 'Le téléphone interdit les tâches en arrière-plan pour l’app.';
   await register();
   // Repart des mails présents maintenant ; une panne ici est sans gravité.
-  clear('mailSeen');
-  clear('mailExpired');
+  resetMailCheck();
   save('mailNotify', '1');
   void check().catch(() => {});
   return '';

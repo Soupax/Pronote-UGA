@@ -1,15 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { FormScreen, goBack } from '@/components/form-screen';
-import { Button, Empty, Field, Header, IconBtn, Segments } from '@/components/ui';
+import { MailReader } from '@/components/mail-reader';
+import { Button, Empty, Field, Header, IconBtn, RefreshBtn, Segments, Toggle } from '@/components/ui';
+import { alert } from '@/lib/alert';
 import { dayKey, shortDay, time } from '@/lib/dates';
+import { desktop, thisDevice } from '@/lib/desktop';
+import { useWide } from '@/lib/layout';
 import { listMail, mailAccount, mailExpires, mailLogin, mailLogout, mailRenewal, type Folder, type Renewal } from '@/lib/mail';
 import { mailNotifyOn, markMailSeen, setMailNotify } from '@/lib/mail-watch';
 import { canLock } from '@/lib/storage';
 import { LoginError, MAIL_DOMAIN, type MailSummary } from '@/lib/zimbra';
+import { useStore } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
 
 function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
@@ -19,6 +24,8 @@ function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
   const [stay, setStay] = useState(false);
   const [renewal, setRenewal] = useState<Renewal>('ask');
   const lockable = canLock();
+  // Ordinateur sans trousseau (Linux) : rien ne peut être gardé de façon sûre.
+  const keepable = !desktop || desktop.secret.encrypted;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(notice);
 
@@ -31,7 +38,7 @@ function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
       const wanted = stay ? renewal : null;
       const applied = await mailLogin(user, password, wanted);
       if (wanted === 'lock' && applied !== 'lock')
-        Alert.alert('Biométrie non activée', 'Tu es connecté, mais le mot de passe n’est pas enregistré : tu le retaperas à l’expiration.');
+        alert('Biométrie non activée', 'Tu es connecté, mais le mot de passe n’est pas enregistré : tu le retaperas à l’expiration.');
       onDone();
     } catch (e) {
       setError(`Connexion impossible : ${e instanceof Error ? e.message : 'erreur'}.`);
@@ -39,16 +46,18 @@ function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
     }
   };
 
-  if (Platform.OS === 'web') return <FormScreen title="Webmail"><Empty text="Disponible uniquement sur le téléphone." /></FormScreen>;
+  if (Platform.OS === 'web' && !desktop) return <FormScreen title="Webmail"><Empty text="Disponible dans l’app pour téléphone ou ordinateur." /></FormScreen>;
   return (
     <FormScreen title="Webmail" error={error}>
       <Field label="Identifiant" value={user} onChangeText={setUser} placeholder="prenom.nom" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="username" />
       <Text style={{ color: C.muted }}>@{MAIL_DOMAIN} est ajouté automatiquement.</Text>
       <Field label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>Rester connecté</Text>
-        <Switch accessibilityLabel="Rester connecté" value={stay} onValueChange={setStay} trackColor={{ true: C.green }} />
-      </View>
+      {keepable ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>Rester connecté</Text>
+          <Toggle label="Rester connecté" value={stay} onChange={setStay} />
+        </View>
+      ) : null}
       {stay ? (
         <View style={{ gap: 8 }}>
           <Text style={{ color: C.muted, fontSize: 13, fontWeight: '600' }}>Quand la session expire</Text>
@@ -61,12 +70,14 @@ function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
       ) : null}
       <Button label={busy ? 'Connexion…' : 'Se connecter'} onPress={submit} />
       <Text style={{ color: C.muted, fontSize: 13 }}>
-        {!stay
+        {!keepable
+          ? 'Aucun trousseau sécurisé sur cet ordinateur (KWallet ou GNOME Keyring) : la connexion dure jusqu’à la fermeture de l’app.'
+          : !stay
           ? 'Rien n’est enregistré : tu devras te reconnecter après la fermeture de l’app.'
           : {
               ask: 'La session est chiffrée. Le mot de passe n’est pas enregistré : tu le retapes à l’expiration.',
               lock: 'Le mot de passe est chiffré et verrouillé par ta biométrie, demandée maintenant puis à chaque expiration.',
-              auto: 'Le mot de passe est chiffré sur ce téléphone et utilisé sans rien te demander. C’est le choix le moins protégé.',
+              auto: `Le mot de passe est chiffré sur ${thisDevice} et utilisé sans rien te demander. C’est le choix le moins protégé.`,
             }[renewal]}
       </Text>
     </FormScreen>
@@ -76,6 +87,9 @@ function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
 function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
   const s = useStyles();
   const C = useTheme();
+  const wide = useWide(); // ordinateur : liste à gauche, message à droite
+  const { today, now } = useStore(); // horloge commune, mise à jour chaque minute
+  const [selected, setSelected] = useState('');
   const [folder, setFolder] = useState<Folder>('inbox');
   const [list, setList] = useState<MailSummary[]>([]);
   const [more, setMore] = useState(false);
@@ -110,29 +124,31 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
   useFocusEffect(useCallback(() => void fetchPage(0), [fetchPage]));
 
   const logout = () =>
-    Alert.alert('Déconnecter le webmail ?', 'La session sera fermée sur le serveur, et les données du webmail effacées de ce téléphone.', [
+    alert('Déconnecter le webmail ?', `La session sera fermée sur le serveur, et les données du webmail effacées de ${thisDevice}.`, [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Déconnecter', style: 'destructive', onPress: () => void mailLogout().then(async (ok) => {
         await setMailNotify(false).catch(() => {});
-        onLogout(ok ? '' : 'Déconnecté de ce téléphone, mais le serveur n’a pas confirmé la fin de session.');
+        onLogout(ok ? '' : `Déconnecté de ${thisDevice}, mais le serveur n’a pas confirmé la fin de session.`);
       }) },
     ]);
 
-  const today = dayKey(Date.now());
+  // Sur ordinateur, le message s'ouvre à droite : il est lu, son point vert disparaît.
+  const markRead = useCallback(() => {
+    setList((l) => l.map((m) => (m.id === selected ? { ...m, unread: false } : m)));
+  }, [selected]);
+  const deleted = useCallback(() => {
+    setList((l) => l.filter((m) => m.id !== selected));
+    setSelected('');
+  }, [selected]);
+
   const expires = mailExpires();
-  return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Webmail" subtitle={mailAccount()}
-        left={<IconBtn name="arrow-back" label="Retour" onPress={goBack} />}
-        right={<>
-          <IconBtn name="log-out-outline" label="Se déconnecter" onPress={logout} />
-          <IconBtn name="create-outline" label="Nouveau message" onPress={() => router.push('/mail/ecrire')} />
-        </>} />
+  const inbox = (
+    <View style={wide ? s.side : { flex: 1 }}>
       <View style={{ padding: 12 }}>
-        <Segments<Folder> value={folder} onChange={(f) => { setFolder(f); setList([]); }}
+        <Segments<Folder> value={folder} onChange={(f) => { setFolder(f); setList([]); setSelected(''); }}
           options={[{ value: 'inbox', label: 'Réception' }, { value: 'sent', label: 'Envoyés' }]} />
       </View>
-      {expires > Date.now() ? (
+      {expires > now ? (
         <Text style={[s.small, { paddingHorizontal: 14, paddingBottom: 8 }]}>
           Session jusqu’au {shortDay(dayKey(expires))} à {time(expires)}
           {' · '}{{ ask: 'mot de passe à retaper', lock: 'biométrie', auto: 'renouvelée automatiquement' }[mailRenewal()]}
@@ -146,7 +162,9 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
         ListEmptyComponent={loading ? <ActivityIndicator size="large" color={C.green} style={{ marginTop: 40 }} /> : <Empty text="Aucun message" />}
         onEndReached={() => { if (more && !loading) void fetchPage(list.length); }}
         renderItem={({ item: m }) => (
-          <Pressable accessibilityRole="button" style={s.row} onPress={() => router.push({ pathname: '/mail/[id]', params: { id: m.id } })}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: m.id === selected }}
+            style={[s.row, wide && m.id === selected && { backgroundColor: C.greenSoft }]}
+            onPress={() => (wide ? setSelected(m.id) : router.push({ pathname: '/mail/[id]', params: { id: m.id } }))}>
             <View style={[s.dot, m.unread && { backgroundColor: C.green }]} />
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -162,6 +180,28 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
       />
     </View>
   );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <Header title="Webmail" subtitle={mailAccount()}
+        left={wide ? undefined : <IconBtn name="arrow-back" label="Retour" onPress={goBack} />}
+        right={<>
+          <RefreshBtn busy={loading} onPress={() => void fetchPage(0)} />
+          <IconBtn name="log-out-outline" label="Se déconnecter" onPress={logout} />
+          <IconBtn name="create-outline" label="Nouveau message" onPress={() => router.push('/mail/ecrire')} />
+        </>} />
+      {wide ? (
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {inbox}
+          <View style={{ flex: 1 }}>
+            {selected
+              ? <MailReader key={selected} id={selected} onRead={markRead} onDeleted={deleted} />
+              : <Empty text={list.length ? 'Choisis un message dans la liste.' : ''} />}
+          </View>
+        </View>
+      ) : inbox}
+    </View>
+  );
 }
 
 export default function MailScreen() {
@@ -175,6 +215,7 @@ export default function MailScreen() {
 }
 
 const useStyles = makeStyles((C) => ({
+  side: { width: 400, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: C.line },
   row: { flexDirection: 'row', gap: 10, padding: 12, backgroundColor: C.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
   who: { flex: 1, fontSize: 15, color: C.text },

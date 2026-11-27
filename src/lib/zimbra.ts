@@ -1,3 +1,5 @@
+import { http } from './http';
+
 export const MAIL_HOST = 'https://webmail.etu.univ-grenoble-alpes.fr';
 export const MAIL_DOMAIN = 'etu.univ-grenoble-alpes.fr';
 
@@ -13,7 +15,7 @@ export async function soap(name: string, ns: string, body: Json, token?: string)
   const timer = setTimeout(() => ctrl.abort(), 25000);
   let data: any;
   try {
-    const r = await fetch(`${MAIL_HOST}/service/soap/${name}Request`, {
+    const r = await http(`${MAIL_HOST}/service/soap/${name}Request`, {
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },

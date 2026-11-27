@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Homework, Lesson } from '@/lib/types';
@@ -34,6 +34,32 @@ export function IconBtn({ name, label, onPress, color = '#fff' }: {
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconBtn}>
       <Ionicons name={name} size={23} color={color} />
     </Pressable>
+  );
+}
+
+/** Bouton « Actualiser » : sur ordinateur, on ne tire pas la page vers le bas. Absent sur le téléphone. */
+export function RefreshBtn({ busy, onPress, color = '#fff' }: { busy: boolean; onPress: () => void; color?: string }) {
+  const s = useStyles();
+  if (Platform.OS !== 'web') return null;
+  return busy
+    ? <View style={s.iconBtn} accessibilityLabel="Actualisation en cours"><ActivityIndicator color={color} /></View>
+    : <IconBtn name="refresh" label="Actualiser" onPress={onPress} color={color} />;
+}
+
+/**
+ * Interrupteur. Sur ordinateur, la couleur de la piste éteinte doit être donnée (sinon elle est invisible),
+ * et le curseur reste blanc pour se voir sur le vert. Sur Android, rien ne change.
+ */
+export function Toggle({ label, value, onChange, disabled }: {
+  label: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean;
+}) {
+  const C = useTheme();
+  const web = Platform.OS === 'web';
+  // activeThumbColor n'existe que sur le web : passé à part pour les types de React Native.
+  const thumb = web ? { thumbColor: '#FFFFFF', activeThumbColor: '#FFFFFF' } : null;
+  return (
+    <Switch accessibilityLabel={label} value={value} onValueChange={onChange} disabled={disabled}
+      trackColor={{ true: C.green, false: web ? C.faint : undefined }} {...thumb} />
   );
 }
 

@@ -2,6 +2,7 @@ import { router, useNavigation } from 'expo-router';
 import { useCallback, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 
+import { page } from '@/lib/layout';
 import { useTheme } from '@/theme';
 import { Header, IconBtn } from './ui';
 
@@ -20,7 +21,7 @@ export function FormScreen({ title, error, children }: { title: string; error?: 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Header title={title} left={<IconBtn name="arrow-back" label="Retour" onPress={goBack} />} />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: 48 }, page(760)]} keyboardShouldPersistTaps="handled">
         {children}
         {error ? <Text style={{ color: C.red, fontSize: 14 }}>{error}</Text> : null}
       </ScrollView>

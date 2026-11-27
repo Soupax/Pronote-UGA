@@ -1,0 +1,105 @@
+// @ts-check
+'use strict';
+const { session } = require('electron');
+
+const { HOSTS, allowedUrl } = require('./config');
+
+/** @type {Electron.Session | null} */
+let api = null;
+
+/**
+ * Session réservée aux serveurs de l'IUT et de l'UGA : en mémoire, sans cookies gardés.
+ * Toute requête vers un autre serveur, y compris après une redirection, est annulée.
+ */
+function apiSession() {
+  if (!api) {
+    api = session.fromPartition('api', { cache: false });
+    api.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !allowedUrl(details.url) }));
+    api.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  }
+  return api;
+}
+
+/** Message lisible à partir d'une erreur de Chromium. */
+function netMessage(/** @type {unknown} */ e) {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION_FAILED|ERR_NETWORK_CHANGED|ERR_ADDRESS_UNREACHABLE/.test(m))
+    return 'pas de connexion internet';
+  if (/ERR_CERT|ERR_SSL/.test(m)) return 'connexion non sécurisée refusée';
+  if (/ERR_BLOCKED_BY_CLIENT/.test(m)) return 'adresse non autorisée';
+  if (/abort/i.test(m)) return 'le serveur ne répond pas';
+  return 'serveur injoignable';
+}
+
+/**
+ * @template T
+ * @param {string} url
+ * @param {RequestInit} init
+ * @param {readonly string[]} hosts
+ * @param {(r: Response) => Promise<T>} read
+ * @returns {Promise<T>}
+ */
+async function request(url, init, hosts, read) {
+  if (!allowedUrl(url, hosts)) throw new Error('adresse non autorisée');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 120000); // filet de sécurité : l'app a ses propres délais
+  try {
+    const r = await apiSession().fetch(url, { ...init, credentials: 'omit', cache: 'no-store', signal: ctrl.signal });
+    return await read(r);
+  } catch (e) {
+    throw new Error(netMessage(e));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Seule la session du webmail est transmise : jamais un cookie quelconque venu de la page.
+ * @param {unknown} headers
+ * @returns {Record<string, string>}
+ */
+function mailCookie(headers) {
+  const value = headers && typeof headers === 'object' ? /** @type {Record<string, unknown>} */ (headers).Cookie : undefined;
+  if (value === undefined) return {};
+  if (typeof value !== 'string' || !/^ZM_AUTH_TOKEN=[\w.%+/=-]+$/.test(value)) throw new Error('session invalide');
+  return { Cookie: value };
+}
+
+const ALL = Object.values(HOSTS);
+
+/**
+ * Requête de l'app (EDT, Moodle, webmail) : texte seulement.
+ * @param {{ url: string, method?: string, headers?: Record<string, string>, body?: string }} req
+ */
+function http(req) {
+  const post = req.method === 'POST';
+  const type = Object.entries(req.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1];
+  /** @type {Record<string, string>} */
+  const headers = typeof type === 'string' ? { 'Content-Type': type } : {};
+  return request(req.url, { method: post ? 'POST' : 'GET', headers, body: post ? String(req.body ?? '') : undefined }, ALL,
+    async (r) => ({ status: r.status, body: await r.text() }));
+}
+
+/** Fichiers Moodle (jeton dans l'adresse) et pièces jointes (session du webmail). */
+function download(/** @type {{ folder: string, url: string, headers?: Record<string, string> }} */ req) {
+  const moodle = req.folder === 'moodle';
+  const host = moodle ? HOSTS.moodle : HOSTS.mail;
+  const headers = moodle ? {} : mailCookie(req.headers);
+  return request(req.url, { headers }, [host], async (r) => {
+    if (!r.ok) throw new Error(`erreur ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  });
+}
+
+/** Pièce jointe déposée sur le serveur de mail avant l'envoi. */
+function upload(/** @type {{ url: string, headers?: Record<string, string>, name: string, type?: string, data: ArrayBuffer | Uint8Array }} */ req) {
+  if (!String(req.url).startsWith(`https://${HOSTS.mail}/service/upload?`)) throw new Error('adresse non autorisée');
+  const form = new FormData();
+  const bytes = Buffer.from(req.data instanceof Uint8Array ? req.data : new Uint8Array(req.data));
+  form.append('file', new Blob([bytes], { type: typeof req.type === 'string' && req.type ? req.type : 'application/octet-stream' }),
+    String(req.name).slice(0, 200) || 'fichier');
+  return request(req.url, { method: 'POST', body: form, headers: mailCookie(req.headers) }, [HOSTS.mail],
+    async (r) => ({ status: r.status, body: await r.text() }));
+}
+
+module.exports = { apiSession, http, download, upload };

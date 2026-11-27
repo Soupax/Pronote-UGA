@@ -9,6 +9,7 @@ import { adeUrl as urlOf, canonCode, groupOf, mergeLessons, mergeMoodle, parseAd
 import { courses as fetchCourses, deadlines, siteInfo, TokenError, type Course } from './lib/moodle';
 import { syncReminders } from './lib/notifications';
 import { purgeCache } from './lib/cache';
+import { http } from './lib/http';
 import { clearSecret, load, loadSecret, save, saveSecret } from './lib/storage';
 import type { Grade, Homework, Lesson, Settings, UeCoefs } from './lib/types';
 
@@ -65,7 +66,7 @@ async function download(url: string): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const r = await fetch(url, { signal: ctrl.signal });
+    const r = await http(url, { signal: ctrl.signal });
     if (r.status === 404) throw new Error('aucun emploi du temps avec cet identifiant');
     if (!r.ok) throw new Error(`erreur ${r.status} du serveur`);
     return await r.text();

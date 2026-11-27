@@ -4,6 +4,8 @@ import { SectionList, Text, View } from 'react-native';
 
 import { Empty, Header, HomeworkRow, IconBtn, Segments } from '@/components/ui';
 import { addDays, longDay } from '@/lib/dates';
+import { press } from '@/lib/desktop';
+import { page } from '@/lib/layout';
 import type { Homework } from '@/lib/types';
 import { useStore } from '@/store';
 import { makeStyles, useTheme } from '@/theme';
@@ -25,7 +27,7 @@ export default function HomeworkScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title="Travail à faire" right={<IconBtn name="add" label="Ajouter un devoir" onPress={() => router.push('/devoir')} />} />
-      <View style={{ padding: 12 }}>
+      <View style={[{ padding: 12 }, page()]}>
         <Segments value={view} onChange={setView} options={[
           { value: 'next', label: 'À venir' },
           { value: 'late', label: late ? `En retard (${late})` : 'En retard' },
@@ -35,8 +37,9 @@ export default function HomeworkScreen() {
       <SectionList
         sections={sections}
         keyExtractor={(h) => h.id}
+        contentContainerStyle={page()}
         stickySectionHeadersEnabled
-        ListEmptyComponent={<Empty text={view === 'next' ? 'Rien à faire. Appuie sur + pour ajouter un devoir.' : 'Rien ici'} />}
+        ListEmptyComponent={<Empty text={view === 'next' ? `Rien à faire. ${press} sur + pour ajouter un devoir.` : 'Rien ici'} />}
         renderSectionHeader={({ section }) => (
           <Text style={s.head}>
             Pour {section.due === today ? "aujourd'hui" : section.due === addDays(today, 1) ? 'demain' : longDay(section.due)}

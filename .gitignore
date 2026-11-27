@@ -45,3 +45,6 @@ example
 # secrets
 .env*
 *.ics
+
+# App pour ordinateur : version web exportée (scripts/build-desktop.sh)
+desktop/web/

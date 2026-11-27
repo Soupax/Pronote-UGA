@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 import { Logo } from '@/components/logo';
 import { Button, Field, Header } from '@/components/ui';
 import { adeId as parseId } from '@/lib/ical';
+import { page } from '@/lib/layout';
 import { useStore } from '@/store';
 import { useTheme } from '@/theme';
 
@@ -35,7 +36,7 @@ export default function Welcome() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Header title="Bienvenue" subtitle="Configuration de l’app" />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: 48 }, page(560)]} keyboardShouldPersistTaps="handled">
         <Logo />
         <Field label="Prénom" value={first} onChangeText={setFirst} autoCapitalize="words" autoComplete="given-name" />
         <Field label="Nom" value={last} onChangeText={setLast} autoCapitalize="words" autoComplete="family-name" />

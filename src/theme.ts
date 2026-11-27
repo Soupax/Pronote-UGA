@@ -43,11 +43,16 @@ const DARK: Palette = {
   redSoft: '#3A1F1E',
 };
 
-/** Palette choisie dans les réglages ; « auto » suit le thème du téléphone. */
-export function useTheme(): Palette {
+/** Thème choisi dans les réglages ; « auto » suit celui du système. */
+export function useDark(): boolean {
   const { theme } = useStore().settings;
   const system = useColorScheme();
-  return (theme === 'auto' ? system : theme) === 'dark' ? DARK : LIGHT;
+  return (theme === 'auto' ? system : theme) === 'dark';
+}
+
+/** Palette choisie dans les réglages ; « auto » suit le thème du téléphone. */
+export function useTheme(): Palette {
+  return useDark() ? DARK : LIGHT;
 }
 
 /** Feuille de styles qui suit le thème : `const useStyles = makeStyles((C) => ({ … }))`. */

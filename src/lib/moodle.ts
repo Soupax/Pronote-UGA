@@ -1,3 +1,4 @@
+import { http } from './http';
 import type { Homework } from './types';
 
 export const MOODLE = 'https://cours.univ-grenoble-alpes.fr';
@@ -29,7 +30,7 @@ export async function call<T>(token: string, fn: string, params: Params = {}): P
   const timer = setTimeout(() => ctrl.abort(), 20000);
   let data: any;
   try {
-    const r = await fetch(`${MOODLE}/webservice/rest/server.php`, {
+    const r = await http(`${MOODLE}/webservice/rest/server.php`, {
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

@@ -1,0 +1,96 @@
+{
+  "name": "pronote-uga",
+  "productName": "Pronote UGA",
+  "version": "1.1.0",
+  "description": "Emploi du temps, devoirs, notes, Moodle et webmail de l'IUT de Valence",
+  "author": "Alex SOUPA",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "desktopName": "pronote-uga.desktop",
+  "scripts": {
+    "start": "electron .",
+    "check": "../node_modules/.bin/tsc -p jsconfig.json",
+    "dist": "electron-builder --x64 --publish never",
+    "test": "node test/smoke.js"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.65.1"
+  },
+  "build": {
+    "appId": "fr.perso.pronoteuga",
+    "productName": "Pronote UGA",
+    "copyright": "Alex SOUPA · licence MIT",
+    "directories": {
+      "output": "../dist/desktop",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*.js",
+      "web/**/*",
+      "icons/**/*",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "pronote-uga",
+      "category": "Education",
+      "icon": "build/icon.png",
+      "synopsis": "Emploi du temps, devoirs, notes, Moodle et webmail",
+      "artifactName": "pronote-uga-${version}-linux-x86_64.${ext}",
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "executableArgs": []
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Pronote UGA",
+      "deleteAppDataOnUninstall": true,
+      "language": "1036",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "artifactName": "pronote-uga-${version}-windows-setup.${ext}"
+    }
+  }
+}

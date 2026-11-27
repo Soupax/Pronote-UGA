@@ -1,0 +1,128 @@
+// Test de l'app pour ordinateur : npm --prefix desktop test (après l'export web dans desktop/web).
+// Sans affichage, avec un profil temporaire et sans réseau : liens, boîtes de dialogue et notifications
+// sont interceptés dans le processus principal, rien ne s'ouvre sur le bureau.
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron } = require('playwright-core');
+
+const DESKTOP = path.join(__dirname, '..');
+if (!fs.existsSync(path.join(DESKTOP, 'web', 'index.html'))) {
+  console.error('desktop/web absent : lancer d’abord « npx expo export -p web --output-dir desktop/web » à la racine.');
+  process.exit(1);
+}
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  if (!ok) failures++;
+  console.log(`${ok ? 'ok  ' : 'ÉCHEC'} ${name}${detail && !ok ? ` — ${detail}` : ''}`);
+}
+
+(async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pronote-test-'));
+  const app = await _electron.launch({
+    executablePath: require('electron'),
+    args: [DESKTOP, '--ozone-platform=headless', '--password-store=basic'],
+    env: { ...process.env, PRONOTE_USER_DATA: profile, PRONOTE_DEV_URL: '' },
+  });
+  const errors = [];
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => errors.push(e.message));
+  const main = (fn, arg) => app.evaluate(fn, arg);
+  await main(({ shell, dialog, Notification, BrowserWindow }) => {
+    const g = globalThis;
+    g.__opened = []; g.__dialogs = []; g.__notes = []; g.__sent = [];
+    shell.openExternal = async (url) => { g.__opened.push(url); };
+    dialog.showMessageBox = async (...a) => { g.__dialogs.push(a.length > 1 ? a[1] : a[0]); return { response: 1, checkboxChecked: false }; };
+    Notification.prototype.show = function () { g.__notes.push(this.title); g.__note = this; };
+    const w = BrowserWindow.getAllWindows()[0];
+    const send = w.webContents.send.bind(w.webContents);
+    w.webContents.send = (channel, ...a) => { g.__sent.push([channel, ...a]); send(channel, ...a); };
+    w.setSize(1280, 800);
+  });
+  await page.waitForFunction(() => document.body.innerText.includes('Identifiant de l’emploi du temps'), null, { timeout: 15000 });
+
+  // Page isolée : ni Node, ni eval, ni script ou connexion externes.
+  const iso = await page.evaluate(() => ({
+    node: typeof require !== 'undefined' || typeof module !== 'undefined' || typeof process?.versions !== 'undefined',
+    bridge: Object.isFrozen(window.pronote) && typeof window.pronote.fetch === 'function',
+  }));
+  check('page sans Node, pont figé', !iso.node && iso.bridge, JSON.stringify(iso));
+  await page.evaluate(() => setTimeout(() => {
+    try { window.__eval = (0, eval)('1') === 1; } catch { window.__eval = false; }
+    const s = document.createElement('script'); s.textContent = 'window.__inline = true'; document.head.append(s);
+  }, 0));
+  await page.waitForTimeout(300);
+  check('CSP : eval et script en ligne bloqués', await page.evaluate(() => window.__eval === false && !window.__inline));
+  check('connexion directe bloquée', await page.evaluate(() => fetch('https://example.com/').then(() => false, () => true)));
+
+  // Requêtes par Electron : seulement les serveurs de l'IUT et de l'UGA, en https.
+  const refused = await page.evaluate(async () => {
+    const p = window.pronote;
+    const tries = [
+      p.fetch({ url: 'https://example.com/' }),
+      p.fetch({ url: 'http://intranet.iut-valence.fr/' }),
+      p.fetch({ url: 'https://intranet.iut-valence.fr:8443/' }),
+      p.fetch({ url: 'https://u:p@intranet.iut-valence.fr/' }),
+      p.fetch({ url: 'https://intranet.iut-valence.fr.example.com/' }),
+      p.openFile({ folder: 'moodle', name: 'a.pdf', url: 'https://example.com/a.pdf' }),
+      p.openFile({ folder: '../..', name: 'a.pdf', url: 'https://cours.univ-grenoble-alpes.fr/a.pdf' }),
+      p.upload({ url: 'https://example.com/service/upload?fmt=raw', headers: {}, name: 'a', data: new ArrayBuffer(1) }),
+      p.moodleLogin('https://example.com/admin/tool/mobile/launch.php?x=1'),
+    ];
+    return (await Promise.allSettled(tries)).map((r) => r.status);
+  });
+  check('requêtes hors liste refusées', refused.every((s) => s === 'rejected'), refused.join(','));
+
+  // Liens : navigateur pour le web, rien pour le reste ; la page reste dans l'app.
+  await page.evaluate(() => { window.open('https://example.com/a'); window.open('file:///etc/passwd'); location.href = 'https://example.com/b'; });
+  await page.waitForTimeout(800);
+  const opened = await main(() => globalThis.__opened);
+  check('liens ouverts dans le navigateur', opened.join() === 'https://example.com/a,https://example.com/b', opened.join());
+  check('la page reste dans l’app', page.url().startsWith('app://pronote/'), page.url());
+
+  // Boîte de dialogue native.
+  const answer = await page.evaluate(() => window.pronote.dialog({ title: 'T', message: 'M', buttons: ['Annuler', 'OK'], cancelId: 0 }));
+  const dlg = (await main(() => globalThis.__dialogs))[0] ?? {};
+  check('boîte de dialogue', answer === 1 && dlg.message === 'T' && dlg.detail === 'M' && dlg.cancelId === 0, JSON.stringify(dlg));
+
+  // Notification : le clic demande la page, une adresse douteuse est ignorée.
+  await page.evaluate(() => window.pronote.notify({ id: 'a', title: 'Mail', body: 'x', open: '/mail' }));
+  await page.waitForTimeout(200);
+  await main(() => globalThis.__note.emit('click'));
+  await page.evaluate(() => window.pronote.notify({ id: 'b', title: 'Mail', body: 'x', open: 'javascript:alert(1)' }));
+  await page.waitForTimeout(200);
+  await main(() => globalThis.__note.emit('click'));
+  await page.waitForTimeout(300);
+  const opens = (await main(() => globalThis.__sent)).filter((m) => m[0] === 'open').map((m) => String(m[1]));
+  check('clic sur une notification', opens.join() === '/mail', opens.join());
+
+  // Raccourcis, envoyés comme une vraie saisie.
+  const keys = (list) => main(({ BrowserWindow }, l) => {
+    const wc = BrowserWindow.getAllWindows()[0].webContents;
+    for (const [keyCode, modifiers] of l) { wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers }); wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); }
+  }, list);
+  const zoom = () => main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomLevel());
+  await keys([['F5', []], ['R', ['control']], ['=', ['control']]]);
+  await page.waitForTimeout(300);
+  const refreshes = (await main(() => globalThis.__sent)).filter((m) => m[0] === 'refresh').length;
+  const zoomed = await zoom();
+  await keys([['0', ['control']]]);
+  await page.waitForTimeout(200);
+  check('F5, Ctrl+R et zoom', refreshes === 2 && zoomed > 0 && (await zoom()) === 0, `${refreshes} ${zoomed}`);
+
+  // Petite fenêtre : la page s'adapte sans erreur.
+  await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(420, 700));
+  await page.waitForTimeout(800);
+  check('fenêtre étroite', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+
+  check('aucune erreur dans la page', errors.length === 0, errors.join(' | '));
+  await app.close();
+  fs.rmSync(profile, { recursive: true, force: true });
+  console.log(failures ? `\n${failures} échec(s)` : '\nTout est bon.');
+  process.exit(failures ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

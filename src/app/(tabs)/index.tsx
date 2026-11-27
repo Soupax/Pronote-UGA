@@ -2,17 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card, DayLessons, Empty, Header, HomeworkRow, IconBtn, type IconName } from '@/components/ui';
+import { Card, DayLessons, Empty, Header, HomeworkRow, IconBtn, RefreshBtn, type IconName } from '@/components/ui';
 import { Logo } from '@/components/logo';
+import { alert } from '@/lib/alert';
 import { addDays, dayKey, longDay, shortDay, time } from '@/lib/dates';
 import { startMailWatch } from '@/lib/mail-watch';
 import { fmt } from '@/lib/grades';
+import { page, useWide } from '@/lib/layout';
 import { useStore } from '@/store';
 import { makeStyles, subjectColor, useTheme } from '@/theme';
 
-const browse = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => Alert.alert('Page inaccessible', 'Aucun navigateur n’a pu l’ouvrir.'));
+const browse = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => alert('Page inaccessible', 'Aucun navigateur n’a pu l’ouvrir.'));
 
 const SERVICES: { name: string; icon: IconName; open: () => void }[] = [
   {
@@ -31,6 +33,7 @@ const SERVICES: { name: string; icon: IconName; open: () => void }[] = [
 export default function Home() {
   const s = useStyles();
   const C = useTheme();
+  const wide = useWide(); // ordinateur : deux colonnes, logo et réglages dans la barre latérale
   const { lessons, homework, grades, settings, today, now, syncing, syncError, syncedAt, refresh, set, wantMoodle, clearWantMoodle } = useStore();
   // Suite du premier démarrage : cet écran n'existe qu'une fois la configuration faite.
   useEffect(() => {
@@ -53,56 +56,72 @@ export default function Home() {
     .slice(0, 5);
   const last = [...grades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
 
+  const timetable = (
+    <Card title={`Emploi du temps · ${dayLabel}`} icon="calendar-outline" onPress={() => router.navigate('/edt')}>
+      {next
+        ? <DayLessons lessons={dayLessons} now={now} />
+        : <Empty text={syncing ? 'Chargement…' : 'Aucun cours à venir'} />}
+    </Card>
+  );
+  const work = (
+    <Card title="Travail à faire" icon="book-outline" onPress={() => router.navigate('/devoirs')}>
+      {todo.length ? todo.map((h) => (
+        <View key={h.id}>
+          <Text style={[s.due, h.due < today && { color: C.red }]}>
+            {h.due < today ? 'En retard · ' : 'Pour '}{longDay(h.due)}
+          </Text>
+          <HomeworkRow item={h} onToggle={() => set('homework', (l) => l.map((x) => x.id === h.id ? { ...x, done: !x.done } : x))} />
+        </View>
+      )) : <Empty text="Aucun travail à faire pour les 14 prochains jours" />}
+    </Card>
+  );
+  const marks = (
+    <Card title="Dernières notes" icon="stats-chart-outline" onPress={() => router.navigate('/notes')}>
+      {last.length ? last.map((g) => (
+        <View key={g.id} style={[s.grade, { borderLeftColor: subjectColor(g.subject) }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.gradeSubject}>{g.subject.toUpperCase()}</Text>
+            <Text style={{ color: C.muted, fontSize: 13 }}>{g.title ? `${g.title} · ` : ''}{shortDay(g.date)}</Text>
+          </View>
+          <Text style={s.value}>{fmt(g.value)}<Text style={{ fontSize: 12, color: C.muted }}>/{g.outOf}</Text></Text>
+        </View>
+      )) : <Empty text="Aucune note" />}
+    </Card>
+  );
+  const services = (
+    <Card title="Services" icon="apps-outline">
+      <View style={s.services}>
+        {SERVICES.map((x) => (
+          <Pressable key={x.name} accessibilityRole="button" style={s.service} onPress={x.open}>
+            <Ionicons name={x.icon} size={26} color={C.green} />
+            <Text style={{ color: C.text, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{x.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </Card>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header
         title={`Bonjour ${settings.name} ${settings.lastName}`}
         subtitle={settings.group}
-        right={<>
+        right={wide ? <RefreshBtn busy={syncing} onPress={() => void refresh()} /> : <>
           <Logo small />
+          <RefreshBtn busy={syncing} onPress={() => void refresh()} />
           <IconBtn name="settings-outline" label="Réglages" onPress={() => router.push('/reglages')} />
         </>}
       />
       <ScrollView
-        contentContainerStyle={{ padding: 12, gap: 12 }}
+        contentContainerStyle={[{ padding: 12, gap: 12 }, wide && { padding: 18, gap: 16 }, page(1180)]}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refresh} colors={[C.green]} tintColor={C.green} />}>
         {syncError ? <Text style={s.error}>{syncError}</Text> : null}
-        <Card title={`Emploi du temps · ${dayLabel}`} icon="calendar-outline" onPress={() => router.navigate('/edt')}>
-          {next
-            ? <DayLessons lessons={dayLessons} now={now} />
-            : <Empty text={syncing ? 'Chargement…' : 'Aucun cours à venir'} />}
-        </Card>
-        <Card title="Travail à faire" icon="book-outline" onPress={() => router.navigate('/devoirs')}>
-          {todo.length ? todo.map((h) => (
-            <View key={h.id}>
-              <Text style={[s.due, h.due < today && { color: C.red }]}>
-                {h.due < today ? 'En retard · ' : 'Pour '}{longDay(h.due)}
-              </Text>
-              <HomeworkRow item={h} onToggle={() => set('homework', (l) => l.map((x) => x.id === h.id ? { ...x, done: !x.done } : x))} />
-            </View>
-          )) : <Empty text="Aucun travail à faire pour les 14 prochains jours" />}
-        </Card>
-        <Card title="Dernières notes" icon="stats-chart-outline" onPress={() => router.navigate('/notes')}>
-          {last.length ? last.map((g) => (
-            <View key={g.id} style={[s.grade, { borderLeftColor: subjectColor(g.subject) }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.gradeSubject}>{g.subject.toUpperCase()}</Text>
-                <Text style={{ color: C.muted, fontSize: 13 }}>{g.title ? `${g.title} · ` : ''}{shortDay(g.date)}</Text>
-              </View>
-              <Text style={s.value}>{fmt(g.value)}<Text style={{ fontSize: 12, color: C.muted }}>/{g.outOf}</Text></Text>
-            </View>
-          )) : <Empty text="Aucune note" />}
-        </Card>
-        <Card title="Services" icon="apps-outline">
-          <View style={s.services}>
-            {SERVICES.map((x) => (
-              <Pressable key={x.name} accessibilityRole="button" style={s.service} onPress={x.open}>
-                <Ionicons name={x.icon} size={26} color={C.green} />
-                <Text style={{ color: C.text, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{x.name}</Text>
-              </Pressable>
-            ))}
+        {wide ? (
+          <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: 16 }}>{timetable}</View>
+            <View style={{ flex: 1, gap: 16 }}>{work}{marks}{services}</View>
           </View>
-        </Card>
+        ) : <>{timetable}{work}{marks}{services}</>}
         {syncedAt ? <Text style={s.sync}>Emploi du temps actualisé le {shortDay(dayKey(syncedAt))} à {time(syncedAt)}</Text> : null}
         <Text style={s.sync}>Code par Claude · Idée par Alex SOUPA</Text>
       </ScrollView>
