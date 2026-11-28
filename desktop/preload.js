@@ -46,6 +46,12 @@ if (boot) {
     moodleLogin: (/** @type {string} */ url) => call('moodle-login', url),
     cancelMoodleLogin: () => ipcRenderer.send('moodle-cancel'),
     md5: (/** @type {string} */ value) => call('md5', value),
+    intranet: {
+      login: () => call('intranet-login'),
+      cancel: () => ipcRenderer.send('intranet-cancel'),
+      notes: () => call('intranet-notes'),
+      logout: () => call('intranet-logout'),
+    },
     notify: (/** @type {unknown} */ n) => ipcRenderer.send('notify', n),
     openExternal: (/** @type {string} */ url) => ipcRenderer.send('open-external', url),
     dialog: (/** @type {unknown} */ d) => call('dialog', d),

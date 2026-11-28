@@ -32,6 +32,9 @@ export type Grade = {
   outOf: number;
   coef: number;
   date: string; // AAAA-MM-JJ
+  /** Importée de l'intranet de l'IUT : la note et le barème y sont mis à jour. */
+  source?: 'intranet';
+  teacher?: string;
 };
 
 /** Coefficients d'une matière dans chaque UE : [UE1, UE2, UE3]. */

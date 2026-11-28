@@ -14,15 +14,15 @@ export default function HomeworkScreen() {
   const s = useStyles();
   const C = useTheme();
   const { homework, today, set } = useStore();
-  const [view, setView] = useState<'next' | 'late' | 'past'>('next');
+  // Cocher « Fait » envoie le devoir dans Terminés ; le décocher le ramène dans À venir.
+  const [view, setView] = useState<'next' | 'done'>('next');
   const list = homework
-    .filter((h) => view === 'next' ? h.due >= today : view === 'late' ? h.due < today && !h.done : h.due < today && h.done)
+    .filter((h) => (view === 'done') === h.done)
     .sort((a, b) => a.due.localeCompare(b.due));
   const map = new Map<string, Homework[]>();
   for (const h of list) map.set(h.due, [...(map.get(h.due) ?? []), h]);
   const sections = [...map].map(([due, data]) => ({ due, data }));
-  if (view === 'past') sections.reverse();
-  const late = homework.filter((h) => h.due < today && !h.done).length;
+  if (view === 'done') sections.reverse(); // les plus récents d'abord
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -30,8 +30,7 @@ export default function HomeworkScreen() {
       <View style={[{ padding: 12 }, page()]}>
         <Segments value={view} onChange={setView} options={[
           { value: 'next', label: 'À venir' },
-          { value: 'late', label: late ? `En retard (${late})` : 'En retard' },
-          { value: 'past', label: 'Terminés' },
+          { value: 'done', label: 'Terminés' },
         ]} />
       </View>
       <SectionList
@@ -42,7 +41,8 @@ export default function HomeworkScreen() {
         ListEmptyComponent={<Empty text={view === 'next' ? `Rien à faire. ${press} sur + pour ajouter un devoir.` : 'Rien ici'} />}
         renderSectionHeader={({ section }) => (
           <Text style={s.head}>
-            Pour {section.due === today ? "aujourd'hui" : section.due === addDays(today, 1) ? 'demain' : longDay(section.due)}
+            Pour {section.due === today ? "aujourd'hui" : section.due === addDays(today, 1) ? 'demain'
+              : section.due === addDays(today, -1) ? 'hier' : longDay(section.due)}
           </Text>
         )}
         renderItem={({ item }) => (

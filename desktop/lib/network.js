@@ -102,4 +102,4 @@ function upload(/** @type {{ url: string, headers?: Record<string, string>, name
     async (r) => ({ status: r.status, body: await r.text() }));
 }
 
-module.exports = { apiSession, http, download, upload };
+module.exports = { apiSession, netMessage, http, download, upload };

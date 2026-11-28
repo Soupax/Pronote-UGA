@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Empty, Header, IconBtn, Segments } from '@/components/ui';
-import { shortDay } from '@/lib/dates';
+import { Button, Empty, Header, IconBtn, Segments } from '@/components/ui';
+import { dayKey, shortDay, time } from '@/lib/dates';
 import { press } from '@/lib/desktop';
 import { page, useWide } from '@/lib/layout';
 import { fmt, overall, poleAverage, semesterOf, subjectAverages, ueAverage, ueCoefs, type SubjectAverage } from '@/lib/grades';
@@ -14,14 +14,28 @@ import { makeStyles, subjectColor, useTheme } from '@/theme';
 
 const UE = [0, 1, 2] as const;
 
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+/** Ligne sous le bouton : date de la dernière récupération et ce qu'elle a apporté. */
+function intranetStatus(at: number, last: { added: number; updated: number } | null, any: boolean, today: string): string {
+  if (!at) return 'Connecte-toi le temps de récupérer tes notes : elles sont rangées par matière, puis la session est fermée.';
+  const when = `${dayKey(at) === today ? '' : `le ${shortDay(dayKey(at))} `}à ${time(at)}`;
+  if (!any) return `Aucune note publiée sur l’intranet (vérifié ${when}).`;
+  const done = !last ? '' : last.added || last.updated
+    ? ` : ${[last.added ? plural(last.added, 'nouvelle note', 'nouvelles notes') : '', last.updated ? plural(last.updated, 'note mise à jour', 'notes mises à jour') : ''].filter(Boolean).join(', ')}`
+    : ' : rien de nouveau';
+  return `Dernière récupération ${when}${done}. Tes coefficients et matières modifiés sont gardés.`;
+}
+
 export default function Grades() {
   const s = useStyles();
   const C = useTheme();
   const wide = useWide(); // ordinateur : matières sur deux colonnes
-  const { grades, coefs, settings, set } = useStore();
+  const { grades, coefs, settings, set, notesSyncedAt, lastImport, today } = useStore();
   const [view, setView] = useState<'subject' | 'ue' | 'date'>('subject');
   const shown = grades.filter((g) => (semesterOf(g.code) ?? settings.semester) === settings.semester);
-  const graded = subjectAverages(shown);
+  // Notes à classer : listées, mais hors des moyennes tant qu'elles n'ont pas de matière.
+  const graded = subjectAverages(shown).map((x) => (x.code ? x : { ...x, average: null }));
   const s1 = settings.semester === 1;
   // Au S1, toutes les matières du fichier sont listées, même sans note.
   const subjects: SubjectAverage[] = s1
@@ -33,7 +47,7 @@ export default function Grades() {
         ...graded.filter((g) => !S1.some((x) => x.code === g.code)),
       ]
     : graded;
-  const label = (code: string) => S1.find((x) => x.code === code)?.label ?? code;
+  const label = (code: string) => (code ? S1.find((x) => x.code === code)?.label ?? code : `${press} sur une note pour choisir sa matière`);
   const hasCoefs = subjects.some((x) => ueCoefs(x.code, coefs).some((c) => c > 0));
   const add = (code: string) => router.push({ pathname: '/note', params: { code } });
 
@@ -42,7 +56,9 @@ export default function Grades() {
       <View style={{ flex: 1 }}>
         {withSubject ? <Text style={s.subject}>{g.subject.toUpperCase()}</Text> : null}
         <Text style={s.title}>{g.title || 'Évaluation'}</Text>
-        <Text style={s.small}>{shortDay(g.date)} · coef. {String(g.coef).replace('.', ',')}</Text>
+        <Text style={s.small}>
+          {shortDay(g.date)} · coef. {String(g.coef).replace('.', ',')}{g.source === 'intranet' ? ' · intranet' : ''}
+        </Text>
       </View>
       <Text style={s.value}>{fmt(g.value)}<Text style={s.small}>/{g.outOf}</Text></Text>
     </Pressable>
@@ -50,13 +66,13 @@ export default function Grades() {
 
   const subjectBox = (x: SubjectAverage) => (
     <View key={x.code} style={s.box}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Ajouter une note : ${x.subject}`}
-        onPress={() => add(x.code)} style={[s.head, { borderLeftColor: subjectColor(x.subject) }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Ajouter une note : ${x.subject}`} disabled={!x.code}
+        onPress={() => add(x.code)} style={[s.head, { borderLeftColor: x.code ? subjectColor(x.subject) : C.muted }]}>
         <View style={{ flex: 1 }}>
           <Text style={s.subject}>{x.subject.toUpperCase()}</Text>
           <Text style={s.small}>{label(x.code)}</Text>
         </View>
-        {x.average === null
+        {!x.code ? null : x.average === null
           ? <Text style={s.add}>+ Note</Text>
           : <Text style={s.value}>{fmt(x.average)}</Text>}
       </Pressable>
@@ -151,6 +167,11 @@ export default function Grades() {
           : shown.length
             ? <View style={s.box}>{[...shown].sort((a, b) => b.date.localeCompare(a.date)).map((g) => row(g, true))}</View>
             : null}
+        <View style={[s.box, { padding: 13, gap: 10 }]}>
+          <Text style={s.title}>Notes de l’intranet</Text>
+          <Text style={s.small}>{intranetStatus(notesSyncedAt, lastImport, grades.some((g) => g.source === 'intranet'), today)}</Text>
+          <Button kind="plain" label="Récupérer les notes de l’intranet" onPress={() => router.push('/intranet')} />
+        </View>
       </ScrollView>
     </View>
   );

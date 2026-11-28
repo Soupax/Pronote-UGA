@@ -25,6 +25,15 @@ export type Bridge = {
   moodleLogin(url: string): Promise<string | null>;
   cancelMoodleLogin(): void;
   md5(value: string): Promise<string>;
+  /** Intranet de l'IUT : connexion dans une fenêtre à part, puis page des notes avec cette session. */
+  intranet: {
+    /** true : connecté ; false : fenêtre fermée avant. */
+    login(): Promise<boolean>;
+    cancel(): void;
+    /** `url` : adresse finale, celle du CAS si la session a expiré. */
+    notes(): Promise<{ status: number; url: string; body: string }>;
+    logout(): Promise<void>;
+  };
   /** `open` : page de l'app à afficher au clic, par exemple « /mail ». */
   notify(n: { id: string; title: string; body: string; open?: string }): void;
   openExternal(url: string): void;

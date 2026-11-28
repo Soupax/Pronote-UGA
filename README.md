@@ -12,9 +12,9 @@ Application personnelle pour suivre ses études à l'IUT de Valence (Université
 |---|---|
 | **Accueil** | Cours du jour ou du prochain jour de cours, pauses, devoirs des 14 prochains jours, dernières notes, services. Accueil personnalisé avec le prénom et le nom |
 | **EDT** | Emploi du temps ADE par jour : salles, enseignants, examens. Glisser pour changer de jour (week-ends sans cours sautés), calendrier du mois. Consultable hors ligne une fois chargé |
-| **Devoirs** | Devoirs personnels et échéances Moodle, état « Fait », retards, rappel la veille à 18 h (facultatif) |
+| **Devoirs** | Devoirs personnels et échéances Moodle, « À venir » et « Terminés » : cocher « Fait » range le devoir dans Terminés. Rappel la veille à 18 h (facultatif) |
 | **Cours** | Cours Moodle : sections, fichiers, liens et notes visibles dans Moodle |
-| **Notes** | Notes saisies à la main, moyennes par matière et par UE |
+| **Notes** | Notes récupérées sur l'intranet de l'IUT en un bouton, ou saisies à la main, moyennes par matière et par UE |
 | **Webmail** | Mails Zimbra : lire, écrire, répondre, pièces jointes, corbeille |
 | **Notifications** | Nouveaux mails et devoirs du lendemain, à activer dans les réglages |
 | **Réglages** | Thème clair (par défaut), sombre ou automatique (celui du système), profil, Moodle, notifications, stockage |
@@ -39,6 +39,14 @@ Sur téléphone, on passe d'une page à l'autre en glissant, sauf dans l'EDT.
 - **Nouveaux mails** : expéditeur et objet, vérifiés toutes les 15 minutes environ. L'option est grisée tant que le webmail n'est pas connecté avec « Rester connecté ».
 - Sur ordinateur, l'app doit être ouverte, ou réduite près de l'horloge avec « Continuer en arrière-plan ». Un rappel de devoirs manqué, ordinateur éteint à 18 h, est encore affiché jusqu'à 21 h.
 - Android peut retarder les vérifications. Si elles n'arrivent pas, mettre la batterie de l'app sur « Sans restriction ». « Forcer l'arrêt » les suspend jusqu'à la prochaine ouverture.
+
+### Notes de l'intranet
+
+- Dans l'onglet Notes, **Récupérer les notes de l'intranet** ouvre la page de connexion de l'université. Une fois connecté, l'app lit les notes publiées, les range, puis **ferme la session**. On recommence quand on veut les mettre à jour.
+- Chaque note est rangée dans sa matière d'après le code de l'intitulé (« R1.04 », « R113 », « SAÉ 1.02 »…). Sans code reconnu, elle est listée dans « Matière à classer », hors des moyennes, jusqu'à ce qu'on lui choisisse une matière.
+- Quand l'évaluation a une colonne « Note finale », seule celle-ci est importée. Sinon, chaque colonne donne une note, avec le barème (« /10 ») et le coefficient (« (2) ») de son en-tête.
+- Une note déjà récupérée n'est jamais ajoutée une seconde fois. Sa matière, son intitulé et son coefficient peuvent être changés dans l'app et sont gardés ; seule sa valeur suit l'intranet. Une note supprimée dans l'app ne revient pas, et les notes ne sont jamais retirées seules : l'intranet peut ne montrer que le semestre en cours.
+- L'onglet Notes indique la date de la dernière récupération et ce qu'elle a apporté.
 
 ### Calcul des notes
 
@@ -128,6 +136,7 @@ Il n'y a **pas de serveur intermédiaire** : l'app parle directement aux service
 | Emploi du temps | Fichier iCal public d'ADE | `intranet.iut-valence.fr` |
 | Moodle | API web, service mobile | `cours.univ-grenoble-alpes.fr` |
 | Mails | API HTTPS de Zimbra | `webmail.etu.univ-grenoble-alpes.fr` |
+| Notes | Page des notes de l'intranet, après connexion par le CAS | `intranet.iut-valence.fr`, `authentification.univ-grenoble-alpes.fr` |
 
 ADE ne publie que les cours à venir : l'app conserve elle-même l'historique à partir de sa première utilisation.
 
@@ -178,6 +187,7 @@ npm --prefix desktop test
 | Donnée | Stockage | Chiffrement par l'app |
 |---|---|---|
 | Mot de passe Moodle (CAS) | Non enregistré par l'app | – |
+| Session de l'intranet (cookies) | Le temps de récupérer les notes : cookies du système (Android), mémoire (ordinateur). Effacée ensuite | – |
 | Jeton Moodle | Coffre sécurisé | Oui |
 | Session et identifiant mail, « Rester connecté » coché | Coffre sécurisé | Oui |
 | Session et identifiant mail, décoché | Mémoire, perdus à la fermeture | – |
@@ -197,6 +207,14 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - Les cookies de connexion sont effacés ensuite : seul le jeton est conservé.
 - Aucune fonction connue ne permet à une app de révoquer son jeton. La déconnexion propose donc d'ouvrir la page des clés de sécurité de Moodle ; au retour, l'app **vérifie auprès de Moodle** que le jeton est bien refusé.
 
+### Intranet (notes)
+
+- La connexion se fait sur la **page CAS officielle**, sans script ajouté ; l'app ne voit pas le mot de passe. Elle se sert de la **session** de l'intranet (cookies) le temps de lire la page des notes, puis la ferme.
+- Cette session ne sert qu'à l'intranet et au CAS : sur Android, Moodle et le webmail refusent explicitement les cookies ; sur ordinateur, elle est isolée dans une session Electron dont les requêtes de l'app ne peuvent joindre que ces deux serveurs.
+- La page de connexion peut charger d'autres pages https de l'université (authentification renforcée…) ; les requêtes de l'app, elles, restent limitées à l'intranet et au CAS.
+- En quittant l'écran de connexion, notes récupérées ou non, l'app ferme la session auprès du CAS puis efface les cookies. Sur ordinateur, la session n'est jamais écrite sur le disque.
+- La page des notes est lue telle qu'elle s'affiche : si l'intranet change sa présentation, l'import peut s'arrêter. L'app affiche alors une erreur plutôt que de modifier les notes.
+
 ### Webmail
 
 - « Rester connecté » est **décoché par défaut** : rien n'est alors écrit sur l'appareil.
@@ -213,7 +231,7 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 
 - Les échanges avec ces services passent par HTTPS, et les jetons ne sont envoyés qu'aux serveurs concernés.
 - L'app n'intègre ni publicité, ni outil de mesure d'audience.
-- Sur ordinateur, la page de l'app ne peut contacter que ces trois serveurs, et les programmes reçus (`.exe`, scripts…) ne sont jamais lancés : leur dossier est affiché.
+- Sur ordinateur, la page de l'app ne peut contacter que ces serveurs, et les programmes reçus (`.exe`, scripts…) ne sont jamais lancés : leur dossier est affiché.
 - Le cache est effacé au démarrage, puis pour les fichiers de plus d'une heure à chaque retour dans l'app, et à la déconnexion du service concerné. Un bouton permet aussi de le vider.
 
 ### Limites connues
@@ -234,6 +252,8 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - [x] Connexion à Moodle
 - [x] Lecture et envoi de mails
 - [ ] Validation complète sur téléphone : pièces jointes envoyées, biométrie, cache, révocation
+- [x] Import des notes de l'intranet
+- [ ] Validation de l'import des notes sur téléphone et ordinateur
 - [ ] Coefficients du semestre 2
 - [x] Icône personnalisée
 - [x] APK Android

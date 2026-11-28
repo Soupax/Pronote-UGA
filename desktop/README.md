@@ -12,6 +12,7 @@ Application Electron qui affiche la version web de Pronote UGA (`npx expo export
 | `lib/network.js` | Requêtes vers l'IUT et l'UGA, téléchargements, envoi de pièces jointes |
 | `lib/secrets.js` | Jeton Moodle et session du webmail, chiffrés par le système |
 | `lib/login.js` | Fenêtre de connexion Moodle |
+| `lib/intranet.js` | Connexion à l'intranet (CAS) et page des notes |
 | `lib/files.js` | Fichiers ouverts depuis l'app (dossier temporaire) |
 | `lib/settings.js` | Réglages propres à l'ordinateur (`desktop.json`) |
 | `lib/system.js` | Notifications, icône près de l'horloge, lancement à l'ouverture de session |
@@ -111,6 +112,7 @@ La page de l'app ne peut ni lire de fichiers, ni contacter d'autres serveurs que
 - **Demandes de la page** : acceptées seulement de la fenêtre principale et de l'adresse `app://pronote`. Les valeurs reçues sont contrôlées (type, longueur, dossier, adresse).
 - **Liens** : ouverts dans le navigateur, seulement en `http` et `https`. Aucune autre fenêtre ne peut s'ouvrir dans l'app.
 - **Moodle** : la page de connexion officielle s'ouvre dans une fenêtre à part, sans pont ni script ajouté, avec une session en mémoire effacée ensuite. Le titre de la fenêtre affiche le site visité. Seule l'adresse de retour `moodlemobile://token=…` est interceptée.
+- **Intranet (notes)** : la page de connexion officielle de l'université s'ouvre dans une fenêtre à part, sans pont ni script ajouté. Elle utilise une session Electron réservée : la fenêtre y charge ce que demande la page de l'université (en https), mais les requêtes de l'app n'y joignent que `intranet.iut-valence.fr` et `authentification.univ-grenoble-alpes.fr`. La page de l'app ne choisit aucune adresse : elle demande seulement « connexion », « page des notes » ou « déconnexion ». Cette session reste en mémoire, sans rien écrire sur le disque ; après chaque récupération des notes, l'app ferme la session du CAS puis l'efface.
 - **Coffre** : jeton Moodle et session du webmail chiffrés avec `safeStorage` :
   - Windows : DPAPI, lié au compte Windows ;
   - Linux : KWallet ou GNOME Keyring. Sans trousseau, rien n'est écrit : les connexions sont oubliées à la fermeture, et les réglages l'indiquent.

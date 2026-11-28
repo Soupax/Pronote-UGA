@@ -30,6 +30,7 @@ function Screens() {
           <Stack.Screen name="coefs" />
           <Stack.Screen name="reglages" />
           <Stack.Screen name="moodle" />
+          <Stack.Screen name="intranet" />
           <Stack.Screen name="cours/[id]" />
           <Stack.Screen name="mail/index" />
           <Stack.Screen name="mail/[id]" />

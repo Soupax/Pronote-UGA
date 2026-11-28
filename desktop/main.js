@@ -14,6 +14,7 @@ const {
 
 const { DEV_URL, ORIGIN, START_URL, isAppUrl } = require('./lib/config');
 const files = require('./lib/files');
+const intranet = require('./lib/intranet');
 const { cancelLogin, md5, moodleLogin } = require('./lib/login');
 const network = require('./lib/network');
 const secrets = require('./lib/secrets');
@@ -366,6 +367,12 @@ function registerIpc() {
   handle('moodle-login', (url) => moodleLogin(win, url));
   listen('moodle-cancel', () => cancelLogin());
   handle('md5', (value) => md5(text(value, 1000)));
+
+  // Intranet : adresses fixées ici, la page ne choisit rien.
+  handle('intranet-login', () => intranet.login(win));
+  listen('intranet-cancel', () => intranet.cancel());
+  handle('intranet-notes', () => intranet.notes());
+  handle('intranet-logout', () => intranet.logout());
 
   listen('notify', (n) => system.notify({ id: text(n?.id, 100), title: text(n?.title, 500), body: text(n?.body, 5000), open: n?.open }, (open) => {
     show();

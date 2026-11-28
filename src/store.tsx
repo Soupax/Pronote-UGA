@@ -6,6 +6,8 @@ import { AppState } from 'react-native';
 import { dayKey, fromKey } from './lib/dates';
 import { S1 } from './lib/s1';
 import { adeUrl as urlOf, canonCode, groupOf, mergeLessons, mergeMoodle, parseAde } from './lib/ical';
+import { mergeImported, parseNotes, toImported } from './lib/intranet';
+import { fetchNotesPage } from './lib/intranet-http';
 import { courses as fetchCourses, deadlines, siteInfo, TokenError, type Course } from './lib/moodle';
 import { syncReminders } from './lib/notifications';
 import { purgeCache } from './lib/cache';
@@ -23,6 +25,10 @@ type Data = {
   adeId: string;
   courses: Course[];
   moodleUser: number;
+  /** Notes de l'intranet supprimées dans l'app : elles ne reviennent pas. */
+  intranetHidden: string[];
+  /** Dernière récupération des notes de l'intranet. */
+  notesSyncedAt: number;
 };
 
 const month = new Date().getMonth();
@@ -43,6 +49,8 @@ const EMPTY: Data = {
   adeId: '',
   courses: [],
   moodleUser: 0,
+  intranetHidden: [],
+  notesSyncedAt: 0,
 };
 
 const KEYS = Object.keys(EMPTY) as (keyof Data)[];
@@ -61,6 +69,10 @@ function readAll(): Data {
   data.grades = fix(data.grades);
   return data;
 }
+
+/** Nom de la matière : catalogue du S1, sinon emploi du temps, sinon le code. */
+const subjectName = (code: string, lessons: Lesson[]) =>
+  S1.find((x) => x.code === code)?.name ?? lessons.find((l) => l.code === code)?.subject ?? code;
 
 async function download(url: string): Promise<string> {
   const ctrl = new AbortController();
@@ -92,6 +104,13 @@ type Store = Data & {
   clearWantMoodle: () => void;
   connectMoodle: (token: string) => Promise<void>;
   disconnectMoodle: () => void;
+  /**
+   * Après la connexion dans la page officielle : lit les notes et les fusionne, ou échoue si la session
+   * n'est pas ouverte. La page de connexion ferme ensuite la session.
+   */
+  importIntranet: () => Promise<void>;
+  /** Bilan de la dernière récupération, le temps que l'app reste ouverte. */
+  lastImport: { added: number; updated: number } | null;
   refresh: () => Promise<void>;
 };
 
@@ -103,6 +122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [wantMoodle, setWantMoodle] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState('');
+  const [lastImport, setLastImport] = useState<Store['lastImport']>(null);
   const [now, setNow] = useState(() => Date.now());
   const busy = useRef(false);
   const queued = useRef<(() => Promise<void>) | null>(null); // connexion faite pendant une actualisation
@@ -254,12 +274,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }));
   }, [forgetMoodle]);
 
+  // Une note déjà importée garde sa matière, son intitulé et son coefficient : seule sa valeur suit l'intranet.
+  const importIntranet = useCallback(async () => {
+    const fresh = toImported(parseNotes(await fetchNotesPage()), dayKey(Date.now()));
+    const merge = (d: Data) => mergeImported(d.grades, fresh, d.intranetHidden, (c) => subjectName(c, d.lessons));
+    const before = saved.current;
+    const after = merge(before);
+    setData((d) => ({ ...d, grades: merge(d), notesSyncedAt: Date.now() }));
+    setLastImport({ added: after.length - before.grades.length, updated: before.grades.filter((g, i) => after[i] !== g).length });
+  }, []);
+
   const value = useMemo<Store>(
     () => ({
       ...data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncError, now,
-      today: dayKey(now), set, connectAde, connectMoodle, disconnectMoodle, refresh,
+      today: dayKey(now), set, connectAde, connectMoodle, disconnectMoodle, importIntranet, lastImport, refresh,
     }),
-    [data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncError, now, set, connectAde, connectMoodle, disconnectMoodle, refresh],
+    [data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncError, now, set, connectAde, connectMoodle, disconnectMoodle,
+      importIntranet, lastImport, refresh],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
