@@ -19,7 +19,7 @@ function Screens() {
   }, [settings.theme, C.bg]);
   return (
     <Frame ready={ready}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+      <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: C.bg } }}>
         <Stack.Protected guard={!ready}>
           <Stack.Screen name="bienvenue" />
         </Stack.Protected>

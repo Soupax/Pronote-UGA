@@ -1,8 +1,8 @@
 // @ts-check
 'use strict';
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, session } = require('electron');
 
-const { allowedUrl } = require('./config');
+const { allowedUrl, hostOf, openExternalUrl } = require('./config');
 const { netMessage } = require('./network');
 
 /** Notes de l'intranet de l'IUT, après connexion par le CAS de l'université. */
@@ -11,7 +11,6 @@ const CAS = 'authentification.univ-grenoble-alpes.fr';
 const HOSTS = [INTRANET, CAS];
 const NOTES = `https://${INTRANET}/notes/`;
 const LOGOUT = `https://${CAS}/cas/logout`;
-const hostOf = (/** @type {string} */ url) => url.match(/^https:\/\/([^/?#]+)/i)?.[1]?.toLowerCase() ?? '';
 
 /** @type {Electron.Session | null} */
 let ses = null;
@@ -32,10 +31,11 @@ function intranetSession() {
       callback({ cancel: fromWindow ? !/^(https|wss|data|blob):/i.test(details.url) : !allowedUrl(details.url, HOSTS) });
     });
     ses.webRequest.onBeforeRedirect((details) => {
-      if (details.webContentsId !== undefined) return; // fenêtre de connexion
+      if (details.webContentsId !== undefined || details.url === LOGOUT) return; // fenêtre de connexion ou déconnexion
       for (const list of following) list.push(details.redirectURL);
     });
     ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    ses.setPermissionCheckHandler(() => false);
   }
   return ses;
 }
@@ -84,16 +84,12 @@ function login(parent) {
   const wc = win.webContents;
   /** @param {Electron.Event} e @param {string} target */
   const guard = (e, target) => {
-    if (!/^https:\/\//i.test(target)) e.preventDefault(); // pages https seulement
+    if (!hostOf(target)) e.preventDefault(); // pages https valides sans identifiants seulement
   };
-  wc.on('will-frame-navigate', (e) => {
-    if (e.isMainFrame) guard(e, e.url);
-  });
-  wc.on('will-redirect', (e) => {
-    if (e.isMainFrame) guard(e, e.url);
-  });
+  wc.on('will-frame-navigate', (e) => guard(e, e.url));
+  wc.on('will-redirect', (e) => guard(e, e.url));
   wc.setWindowOpenHandler(({ url: target }) => {
-    if (/^https:\/\//i.test(target)) void shell.openExternal(target);
+    openExternalUrl(target, true);
     return { action: 'deny' };
   });
   wc.on('will-attach-webview', (e) => e.preventDefault());

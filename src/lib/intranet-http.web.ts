@@ -1,9 +1,9 @@
 import { desktop } from './desktop';
-import { CAS_HOST, IntranetSessionError } from './intranet';
+import { CAS_HOST, hostOf, IntranetSessionError } from './intranet';
 
 // Ordinateur : la requête part d'Electron, avec la session de la fenêtre de connexion.
 
-export const hostOf = (url: string) => url.match(/^https:\/\/([^/?#]+)/i)?.[1]?.toLowerCase() ?? '';
+export { hostOf };
 
 /** HTML de la page des notes. */
 export async function fetchNotesPage(): Promise<string> {

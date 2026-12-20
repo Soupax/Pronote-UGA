@@ -10,7 +10,7 @@ export class TokenError extends Error {}
 export const launchUrl = (passport: string) =>
   `${MOODLE}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=${encodeURIComponent(passport)}&urlscheme=${SCHEME}`;
 
-export const isTokenUrl = (url: string) => /^[a-z][a-z0-9.+-]*:\/\/token=/i.test(url) && !/^https?:/i.test(url);
+export const isTokenUrl = (url: string) => /^moodlemobile:\/\/token=/i.test(url);
 
 /** Décode « moodlemobile://token=base64(signature:::jeton:::jetonPrivé) ». */
 export async function readToken(url: string, passport: string, md5: (s: string) => Promise<string>): Promise<string> {
@@ -130,9 +130,18 @@ export async function deadlines(t: string, nowMs: number, key: (d: Date) => stri
   return out;
 }
 
-/** Le jeton n'est joint qu'aux fichiers du Moodle de l'UGA. */
+/** Le jeton n'est joint qu'aux fichiers pluginfile.php du Moodle de l'UGA. */
 export function fileUrl(token: string, url: string): string {
-  if (!url.startsWith(`${MOODLE}/`)) throw new Error('Fichier hébergé hors de Moodle.');
-  const u = url.includes('/webservice/pluginfile.php') ? url : url.replace('/pluginfile.php', '/webservice/pluginfile.php');
-  return `${u}${u.includes('?') ? '&' : '?'}token=${token}`;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error('Fichier hébergé hors de Moodle.');
+  }
+  if (u.origin !== MOODLE || u.username || u.password) throw new Error('Fichier hébergé hors de Moodle.');
+  if (!u.pathname.startsWith('/webservice/pluginfile.php/') && !u.pathname.startsWith('/pluginfile.php/'))
+    throw new Error('Fichier hébergé hors de Moodle.');
+  if (u.pathname.startsWith('/pluginfile.php/')) u.pathname = `/webservice${u.pathname}`;
+  u.searchParams.set('token', token);
+  return u.toString();
 }

@@ -4,7 +4,7 @@ import { newCacheDir } from './cache';
 import { uploadRequest } from './mail';
 import { readUpload } from './zimbra';
 
-export type PickedFile = { uri: string; name: string; size?: number; mimeType?: string };
+export type PickedFile = { uri: string; name: string; size?: number; mimeType?: string; file?: Blob };
 
 /** Dépose le fichier sur le serveur de mail et renvoie son identifiant. */
 export async function uploadFile(f: PickedFile): Promise<string> {

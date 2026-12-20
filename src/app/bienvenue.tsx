@@ -35,7 +35,7 @@ export default function Welcome() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <Header title="Bienvenue" subtitle="Configuration de l’app" />
+      <Header title="Bienvenue" subtitle="Configuration de l’app" hideNav />
       <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: 48 }, page(560)]} keyboardShouldPersistTaps="handled">
         <Logo />
         <Field label="Prénom" value={first} onChangeText={setFirst} autoCapitalize="words" autoComplete="given-name" />

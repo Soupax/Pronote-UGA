@@ -6,11 +6,18 @@ export const save = (key: string, value: string): void => localStorage.setItem(k
 export const clear = (key: string): void => localStorage.removeItem(key);
 
 // Jetons et mot de passe du webmail : coffre chiffré par le système sur ordinateur.
-// Dans un simple navigateur (aperçu de développement uniquement), ils ne sont pas chiffrés.
+// Dans un simple navigateur (aperçu de développement uniquement), gardés en mémoire uniquement.
 const vault = desktop?.secret;
-export const loadSecret = (key: string): string | null => (vault ? vault.get(key) : load(key));
-export const saveSecret = (key: string, value: string): void => (vault ? vault.set(key, value) : save(key, value));
-export const clearSecret = async (key: string): Promise<void> => (vault ? vault.clear(key) : clear(key));
+const memorySecrets = new Map<string, string>();
+export const loadSecret = (key: string): string | null => (vault ? vault.get(key) : memorySecrets.get(key) ?? null);
+export const saveSecret = (key: string, value: string): void => {
+  if (vault) vault.set(key, value);
+  else memorySecrets.set(key, value);
+};
+export const clearSecret = async (key: string): Promise<void> => {
+  if (vault) await vault.clear(key);
+  else memorySecrets.delete(key);
+};
 
 // Pas de biométrie sur ordinateur.
 export const canLock = (): boolean => false;

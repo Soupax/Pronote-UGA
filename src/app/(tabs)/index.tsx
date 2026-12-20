@@ -1,41 +1,54 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Card, DayLessons, Empty, Header, HomeworkRow, IconBtn, RefreshBtn, type IconName } from '@/components/ui';
-import { Logo } from '@/components/logo';
+import {
+  DayLessons, Empty, Header, HomeworkRow, PronoteSelector, PronoteWidget, RefreshBtn, type IconName,
+} from '@/components/ui';
 import { alert } from '@/lib/alert';
-import { addDays, dayKey, longDay, shortDay, time } from '@/lib/dates';
-import { startMailWatch } from '@/lib/mail-watch';
+import {
+  addDays, dayKey, fromKey, isoWeek, pronoteDay, pronoteDue, pronoteShortDate, time,
+} from '@/lib/dates';
+import { press } from '@/lib/desktop';
 import { fmt } from '@/lib/grades';
 import { page, useWide } from '@/lib/layout';
+import { startMailWatch } from '@/lib/mail-watch';
+import type { Homework } from '@/lib/types';
 import { useStore } from '@/store';
-import { makeStyles, subjectColor, useTheme } from '@/theme';
+import { makeStyles, useDark, useTheme } from '@/theme';
 
-const browse = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => alert('Page inaccessible', 'Aucun navigateur n’a pu l’ouvrir.'));
+const browse = (url: string) =>
+  void WebBrowser.openBrowserAsync(url).catch(() => alert('Page inaccessible', 'Aucun navigateur n’a pu l’ouvrir.'));
 
-const SERVICES: { name: string; icon: IconName; open: () => void }[] = [
-  {
-    name: 'Impression',
-    icon: 'print-outline',
-    open: () => browse('https://impression.univ-grenoble-alpes.fr/user'),
-  },
-  { name: 'Webmail', icon: 'mail-outline', open: () => router.push('/mail') },
-  {
-    name: 'Intranet IUT',
-    icon: 'business-outline',
-    open: () => browse('https://intranet.iut-valence.fr/'),
-  },
+const SERVICES: { name: string; sub: string; icon: IconName; open: () => void }[] = [
+  { name: 'Webmail Zimbra', sub: 'Consulter et envoyer tes mails UGA', icon: 'mail-outline', open: () => router.push('/mail') },
+  { name: 'Contenus et ressources', sub: 'Tes cours et fichiers sur Moodle', icon: 'folder-open-outline', open: () => router.navigate('/cours') },
+  { name: 'Intranet IUT', sub: 'Portail de l’IUT de Valence', icon: 'business-outline', open: () => browse('https://intranet.iut-valence.fr/') },
+  { name: 'Impression UGA', sub: 'Imprimer sur le campus', icon: 'print-outline', open: () => browse('https://impression.univ-grenoble-alpes.fr/user') },
 ];
 
 export default function Home() {
   const s = useStyles();
   const C = useTheme();
-  const wide = useWide(); // ordinateur : deux colonnes, logo et réglages dans la barre latérale
-  const { lessons, homework, grades, settings, today, now, syncing, syncError, syncedAt, refresh, set, wantMoodle, clearWantMoodle } = useStore();
-  // Suite du premier démarrage : cet écran n'existe qu'une fois la configuration faite.
+  const dark = useDark();
+  const wide = useWide();
+  const {
+    lessons, homework, grades, memo, today, now, syncing, syncError, syncedAt, refresh, set, wantMoodle, clearWantMoodle,
+  } = useStore();
+
+  const [editingMemo, setEditingMemo] = useState(false);
+  const [draftMemo, setDraftMemo] = useState(memo);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const handleHomePress = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    setPickedDay(null);
+    void refresh();
+  };
+
   useEffect(() => {
     if (!wantMoodle) return;
     clearWantMoodle();
@@ -44,98 +57,379 @@ export default function Home() {
 
   useEffect(() => startMailWatch(() => router.navigate('/mail')), []);
 
-  // Jour affiché : aujourd'hui tant qu'il reste un cours, sinon le prochain jour de cours.
+  // Jour par défaut : aujourd'hui tant qu'il reste un cours, sinon le prochain jour de cours.
   const next = lessons.find((l) => l.end > now);
-  const day = next ? dayKey(next.start) : today;
-  const dayLessons = lessons.filter((l) => dayKey(l.start) === day);
-  const dayLabel = day === today ? "aujourd'hui" : day === addDays(today, 1) ? 'demain' : longDay(day);
+  const defaultDay = next ? dayKey(next.start) : today;
+  const shownDay = pickedDay ?? defaultDay;
+  const dayLessons = useMemo(
+    () => lessons.filter((l) => dayKey(l.start) === shownDay),
+    [lessons, shownDay],
+  );
 
-  const todo = homework
-    .filter((h) => !h.done && h.due <= addDays(today, 14))
-    .sort((a, b) => a.due.localeCompare(b.due))
-    .slice(0, 5);
-  const last = [...grades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
+  // Avance / recule au prochain jour ouvré (ou au jour avec cours).
+  const stepDay = (delta: number) => {
+    let k = addDays(shownDay, delta);
+    for (let i = 0; i < 3; i++) {
+      const dow = fromKey(k).getDay();
+      if ((dow !== 0 && dow !== 6) || lessons.some((l) => dayKey(l.start) === k)) break;
+      k = addDays(k, delta);
+    }
+    setPickedDay(k === defaultDay ? null : k);
+  };
 
-  const timetable = (
-    <Card title={`Emploi du temps · ${dayLabel}`} icon="calendar-outline" onPress={() => router.navigate('/edt')}>
-      {next
-        ? <DayLessons lessons={dayLessons} now={now} />
-        : <Empty text={syncing ? 'Chargement…' : 'Aucun cours à venir'} />}
-    </Card>
+  // Devoirs des 14 prochains jours (groupés par date d'échéance comme sur l'accueil Pronote).
+  const homeworkGroups = useMemo(() => {
+    const items = homework
+      .filter((h) => h.due <= addDays(today, 14) && (!h.done || h.due >= today))
+      .sort((a, b) => a.due.localeCompare(b.due))
+      .slice(0, 6);
+    const map = new Map<string, Homework[]>();
+    for (const h of items) map.set(h.due, [...(map.get(h.due) ?? []), h]);
+    return [...map];
+  }, [homework, today]);
+
+  const lastGrades = useMemo(
+    () => [...grades].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8),
+    [grades],
   );
-  const work = (
-    <Card title="Travail à faire" icon="book-outline" onPress={() => router.navigate('/devoirs')}>
-      {todo.length ? todo.map((h) => (
-        <View key={h.id}>
-          <Text style={[s.due, h.due < today && { color: C.red }]}>
-            {h.due < today ? 'En retard · ' : 'Pour '}{longDay(h.due)}
-          </Text>
-          <HomeworkRow item={h} onToggle={() => set('homework', (l) => l.map((x) => x.id === h.id ? { ...x, done: !x.done } : x))} />
-        </View>
-      )) : <Empty text="Aucun travail à faire pour les 14 prochains jours" />}
-    </Card>
-  );
-  const marks = (
-    <Card title="Dernières notes" icon="stats-chart-outline" onPress={() => router.navigate('/notes')}>
-      {last.length ? last.map((g) => (
-        <View key={g.id} style={[s.grade, { borderLeftColor: subjectColor(g.subject) }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.gradeSubject}>{g.subject.toUpperCase()}</Text>
-            <Text style={{ color: C.muted, fontSize: 13 }}>{g.title ? `${g.title} · ` : ''}{shortDay(g.date)}</Text>
-          </View>
-          <Text style={s.value}>{fmt(g.value)}<Text style={{ fontSize: 12, color: C.muted }}>/{g.outOf}</Text></Text>
-        </View>
-      )) : <Empty text="Aucune note" />}
-    </Card>
-  );
-  const services = (
-    <Card title="Services" icon="apps-outline">
-      <View style={s.services}>
-        {SERVICES.map((x) => (
-          <Pressable key={x.name} accessibilityRole="button" style={s.service} onPress={x.open}>
-            <Ionicons name={x.icon} size={26} color={C.green} />
-            <Text style={{ color: C.text, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{x.name}</Text>
-          </Pressable>
-        ))}
+
+  const openMemoEditor = () => {
+    setDraftMemo(memo);
+    setEditingMemo(true);
+  };
+  const saveMemo = () => {
+    set('memo', () => draftMemo.trim());
+    setEditingMemo(false);
+  };
+
+  const toggleTheme = () => {
+    set('settings', (p) => ({ ...p, theme: dark ? 'light' : 'dark' }));
+  };
+
+  const penseBete = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Modifier le pense-bête"
+      onPress={editingMemo ? undefined : openMemoEditor}
+      style={[s.memo, wide && s.roundedCard]}>
+      <View pointerEvents="none" style={s.memoWatermark}>
+        <Ionicons name="bulb-outline" size={108} color={C.memoMark} />
       </View>
-    </Card>
+      <Text style={s.memoTitle}>Pense-bête</Text>
+      {editingMemo ? (
+        <View style={{ gap: 10 }}>
+          <TextInput
+            value={draftMemo}
+            onChangeText={setDraftMemo}
+            placeholder="Note un rappel rapide…"
+            placeholderTextColor={C.memoPlaceholder}
+            multiline
+            autoFocus
+            style={s.memoInput}
+          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+            <Pressable accessibilityRole="button" onPress={() => setEditingMemo(false)} style={s.memoBtnPlain}>
+              <Text style={s.memoBtnPlainText}>Annuler</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={saveMemo} style={s.memoBtnSave}>
+              <Text style={s.memoBtnSaveText}>Enregistrer</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <Text style={[s.memoBody, !memo && { opacity: 0.65, fontStyle: 'italic' }]}>
+          {memo || `${press} ici pour ajouter un pense-bête…`}
+        </Text>
+      )}
+    </Pressable>
+  );
+
+  const workWidget = (
+    <View style={wide && s.roundedCard}>
+      <PronoteWidget
+        title="Travail à faire pour les prochains jours"
+        onMore={() => router.navigate('/devoirs')}
+        watermark="pencil-outline">
+        {homeworkGroups.length ? (
+          homeworkGroups.map(([due, items]) => {
+            const late = due < today;
+            return (
+              <View key={due} style={{ marginBottom: 4 }}>
+                <View style={[s.dueRibbon, late && { backgroundColor: C.redFill }]}>
+                  <Text style={s.dueRibbonText}>
+                    {late ? 'En retard · ' : 'Pour '}
+                    <Text style={{ fontWeight: '700' }}>{pronoteDue(due)}</Text>
+                  </Text>
+                </View>
+                {items.map((h) => (
+                  <HomeworkRow
+                    key={h.id}
+                    item={h}
+                    onToggle={() => set('homework', (l) => l.map((x) => (x.id === h.id ? { ...x, done: !x.done } : x)))}
+                    onPress={h.source === 'perso' ? () => router.push({ pathname: '/devoir', params: { id: h.id } }) : undefined}
+                  />
+                ))}
+              </View>
+            );
+          })
+        ) : (
+          <Empty text="Aucun travail à faire pour les 14 prochains jours" />
+        )}
+      </PronoteWidget>
+    </View>
+  );
+
+  const timetableWidget = (
+    <View style={wide && s.roundedCard}>
+      <PronoteWidget onMore={() => router.navigate('/edt')} watermark="calendar-outline">
+        <View style={{ paddingHorizontal: 16, gap: 8, marginBottom: 6 }}>
+          <PronoteSelector
+            compact
+            label={pronoteDay(shownDay)}
+            onPrev={() => stepDay(-1)}
+            onNext={() => stepDay(1)}
+            onPress={() => setPickedDay(null)}
+          />
+          <Text style={s.weekLabel}>Semaine {isoWeek(shownDay)}</Text>
+        </View>
+        {dayLessons.length ? (
+          <DayLessons lessons={dayLessons} now={now} />
+        ) : (
+          <Empty text={syncing ? 'Chargement…' : 'Pas de cours ce jour'} />
+        )}
+      </PronoteWidget>
+    </View>
+  );
+
+  const gradesWidget = (
+    <View style={wide && s.roundedCard}>
+      <PronoteWidget title="Dernières notes" onMore={() => router.navigate('/notes')} watermark="star-outline">
+        {lastGrades.length ? (
+          <View>
+            {lastGrades.map((g) => (
+              <Pressable
+                key={g.id}
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/note', params: { id: g.id } })}
+                style={s.gradeRow}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={s.gradeSubject} numberOfLines={1}>{g.subject.toUpperCase()}</Text>
+                  <Text style={s.gradeDate} numberOfLines={1}>
+                    le {pronoteShortDate(g.date)}{g.title ? ` · ${g.title}` : ''}
+                  </Text>
+                </View>
+                <View style={s.gradePill}>
+                  <Text style={s.gradePillVal}>
+                    {fmt(g.value)}
+                    {g.outOf !== 20 ? <Text style={s.gradePillMax}> /{g.outOf}</Text> : null}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <Empty text="Aucune note enregistrée" />
+        )}
+      </PronoteWidget>
+    </View>
+  );
+
+  const servicesWidget = (
+    <View style={wide && s.roundedCard}>
+      <PronoteWidget title="Services UGA" watermark="calendar-number-outline">
+        <View>
+          {SERVICES.map((x) => (
+            <Pressable key={x.name} accessibilityRole="button" onPress={x.open} style={s.serviceRow}>
+              <View style={s.serviceBadge}>
+                <Ionicons name={x.icon} size={20} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.serviceName}>{x.name}</Text>
+                <Text style={s.serviceSub}>{x.sub}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.muted} />
+            </Pressable>
+          ))}
+        </View>
+      </PronoteWidget>
+    </View>
+  );
+
+  const footer = (
+    <View style={s.footer}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={dark ? 'Passer au thème clair' : 'Passer au thème sombre'}
+        onPress={toggleTheme}
+        style={s.themeCircle}>
+        <Ionicons name={dark ? 'bulb-outline' : 'moon-outline'} size={22} color={C.footerText} />
+      </Pressable>
+      <View style={s.footerLinks}>
+        <Pressable onPress={() => router.push('/reglages')}><Text style={s.footerLink}>Réglages</Text></Pressable>
+        <Text style={s.footerPipe}>|</Text>
+        <Pressable onPress={() => router.push('/moodle')}><Text style={s.footerLink}>Moodle</Text></Pressable>
+        <Text style={s.footerPipe}>|</Text>
+        <Pressable onPress={() => router.push('/mail')}><Text style={s.footerLink}>Webmail</Text></Pressable>
+        <Text style={s.footerPipe}>|</Text>
+        <Pressable onPress={() => router.push('/intranet')}><Text style={s.footerLink}>Intranet</Text></Pressable>
+      </View>
+      {syncedAt ? (
+        <Text style={s.footerMeta}>
+          Synchronisé le {pronoteShortDate(dayKey(syncedAt))} à {time(syncedAt)}
+        </Text>
+      ) : null}
+      <Text style={s.footerBrand}>PRONOTE UGA</Text>
+      <Text style={s.footerBrandSub}>IUT DE VALENCE · PROJET ÉTUDIANT NON OFFICIEL</Text>
+      <Text style={s.footerSign}>Alex SOUPA · Gemini Neon</Text>
+    </View>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <Header
-        title={`Bonjour ${settings.name} ${settings.lastName}`}
-        subtitle={settings.group}
-        right={wide ? <RefreshBtn busy={syncing} onPress={() => void refresh()} /> : <>
-          <Logo small />
-          <RefreshBtn busy={syncing} onPress={() => void refresh()} />
-          <IconBtn name="settings-outline" label="Réglages" onPress={() => router.push('/reglages')} />
-        </>}
+        title="Page d’accueil"
+        onHomePress={handleHomePress}
+        right={<RefreshBtn busy={syncing} onPress={() => void refresh()} />}
       />
       <ScrollView
-        contentContainerStyle={[{ padding: 12, gap: 12 }, wide && { padding: 18, gap: 16 }, page(1180)]}
+        ref={scrollRef}
+        contentContainerStyle={[s.scroll, wide && { padding: 18, gap: 16 }, wide && page(1180)]}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refresh} colors={[C.green]} tintColor={C.green} />}>
         {syncError ? <Text style={s.error}>{syncError}</Text> : null}
+        {penseBete}
         {wide ? (
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
-            <View style={{ flex: 1, gap: 16 }}>{timetable}</View>
-            <View style={{ flex: 1, gap: 16 }}>{work}{marks}{services}</View>
+            <View style={{ flex: 1, gap: 16 }}>{workWidget}{servicesWidget}</View>
+            <View style={{ flex: 1, gap: 16 }}>{timetableWidget}{gradesWidget}</View>
           </View>
-        ) : <>{timetable}{work}{marks}{services}</>}
-        {syncedAt ? <Text style={s.sync}>Emploi du temps actualisé le {shortDay(dayKey(syncedAt))} à {time(syncedAt)}</Text> : null}
-        <Text style={s.sync}>Code par Claude · Idée par Alex SOUPA</Text>
+        ) : (
+          <>
+            {workWidget}
+            {timetableWidget}
+            {gradesWidget}
+            {servicesWidget}
+          </>
+        )}
+        {footer}
       </ScrollView>
     </View>
   );
 }
 
 const useStyles = makeStyles((C) => ({
-  error: { color: C.red, backgroundColor: C.redSoft, padding: 12, borderRadius: 8 },
-  services: { flexDirection: 'row', gap: 10, padding: 12 },
-  service: { flex: 1, minHeight: 84, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6, backgroundColor: C.bg, borderRadius: 8 },
-  due: { fontSize: 12, fontWeight: '600', color: C.muted, paddingHorizontal: 13, paddingTop: 9, paddingBottom: 4 },
-  grade: { flexDirection: 'row', alignItems: 'center', padding: 11, borderLeftWidth: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-  gradeSubject: { fontSize: 13, fontWeight: '700', color: C.text },
-  value: { fontSize: 17, fontWeight: '700', color: C.text },
-  sync: { textAlign: 'center', fontSize: 12, color: C.muted },
+  scroll: { gap: 12, paddingTop: 2 },
+  roundedCard: { borderRadius: 10, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  error: { color: C.red, backgroundColor: C.redSoft, padding: 12, marginHorizontal: 12, borderRadius: 6 },
+
+  memo: {
+    backgroundColor: C.memoBg,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 18,
+    minHeight: 112,
+    justifyContent: 'space-between',
+    gap: 12,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  memoWatermark: { position: 'absolute', right: 8, bottom: -18 },
+  memoTitle: { fontSize: 16, fontWeight: '700', color: C.memoTitle, textAlign: 'center' },
+  memoBody: { fontSize: 15, color: C.memoText, lineHeight: 21 },
+  memoInput: {
+    backgroundColor: 'rgba(255,255,255,0.45)',
+    borderRadius: 6,
+    padding: 10,
+    fontSize: 15,
+    color: C.memoText,
+    minHeight: 68,
+    textAlignVertical: 'top',
+  },
+  memoBtnPlain: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 },
+  memoBtnPlainText: { color: C.memoTitle, fontWeight: '600', fontSize: 13.5 },
+  memoBtnSave: { backgroundColor: C.memoTitle, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 6 },
+  memoBtnSaveText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13.5 },
+
+  dueRibbon: {
+    backgroundColor: C.pill,
+    alignSelf: 'flex-start',
+    minWidth: '52%',
+    paddingLeft: 16,
+    paddingRight: 20,
+    paddingVertical: 7,
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 8,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  dueRibbonText: { color: C.pillText, fontSize: 14.5 },
+
+  weekLabel: { textAlign: 'center', fontSize: 14.5, fontWeight: '600', color: C.text, marginTop: 2 },
+
+  gradeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: C.line,
+  },
+  gradeSubject: { fontSize: 14.5, fontWeight: '700', color: C.text, letterSpacing: 0.2 },
+  gradeDate: { fontSize: 13.5, color: C.muted, marginTop: 2 },
+  gradePill: {
+    backgroundColor: C.pill,
+    minWidth: 88,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gradePillVal: { color: C.pillText, fontSize: 15, fontWeight: '700' },
+  gradePillMax: { color: C.headerSub, fontSize: 13.5, fontWeight: '500' },
+
+  serviceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: C.line,
+  },
+  serviceBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 6,
+    backgroundColor: C.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serviceName: { fontSize: 15, fontWeight: '700', color: C.text },
+  serviceSub: { fontSize: 13, color: C.muted, marginTop: 1 },
+
+  footer: {
+    backgroundColor: C.footerBg,
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  themeCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1.5,
+    borderColor: C.footerText,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  footerLinks: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  footerLink: { color: C.footerText, fontSize: 12.5, fontWeight: '500' },
+  footerPipe: { color: C.footerText, opacity: 0.45, fontSize: 12 },
+  footerMeta: { color: C.footerText, opacity: 0.78, fontSize: 12 },
+  footerBrand: { color: C.footerText, fontSize: 18, fontWeight: '800', letterSpacing: 2.2, marginTop: 4 },
+  footerBrandSub: { color: C.footerText, opacity: 0.75, fontSize: 10, letterSpacing: 1 },
+  footerSign: { color: C.footerText, opacity: 0.9, fontSize: 12.5, fontWeight: '600', marginTop: 4 },
 }));

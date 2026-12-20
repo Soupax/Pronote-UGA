@@ -1,15 +1,15 @@
 // @ts-check
 'use strict';
 const crypto = require('node:crypto');
-const { app, BrowserWindow, session, shell } = require('electron');
+const { app, BrowserWindow, session } = require('electron');
 
-const { HOSTS } = require('./config');
+const { HOSTS, hostOf, openExternalUrl } = require('./config');
 
 /** Page officielle de connexion de l'app mobile Moodle. */
 const LAUNCH = `https://${HOSTS.moodle}/admin/tool/mobile/launch.php?`;
+const CAS_LOGOUT = 'https://authentification.univ-grenoble-alpes.fr/cas/logout';
 /** Adresse de retour qui contient le jeton. */
 const isToken = (/** @type {string} */ url) => /^moodlemobile:\/\/token=/i.test(url);
-const hostOf = (/** @type {string} */ url) => url.match(/^https:\/\/([^/?#]+)/i)?.[1] ?? '';
 
 /** @type {{ win: BrowserWindow, promise: Promise<string | null>, finish: (url: string | null) => void } | null} */
 let current = null;
@@ -30,7 +30,10 @@ function moodleLogin(parent, url) {
     return current.promise;
   }
   const ses = session.fromPartition(`login-${crypto.randomUUID()}`, { cache: false }); // en mémoire seulement
+  ses.webRequest.onBeforeRequest((details, callback) =>
+    callback({ cancel: !/^(https|wss|data|blob|moodlemobile):/i.test(details.url) }));
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
   const win = new BrowserWindow({
     parent: parent ?? undefined,
     width: 560,
@@ -54,7 +57,17 @@ function moodleLogin(parent, url) {
       current = null;
       resolve(value);
       if (!win.isDestroyed()) win.destroy();
-      void ses.clearStorageData().catch(() => {});
+      // Ferme la session CAS côté serveur avant de vider les cookies locaux.
+      void (async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 4000);
+        try {
+          await ses.fetch(CAS_LOGOUT, { credentials: 'include', signal: ctrl.signal }).then((r) => r.arrayBuffer()).catch(() => {});
+        } finally {
+          clearTimeout(timer);
+          await ses.clearStorageData().catch(() => {});
+        }
+      })();
     };
   });
 
@@ -70,7 +83,7 @@ function moodleLogin(parent, url) {
     if (isToken(target)) {
       e.preventDefault();
       finish(target);
-    } else if (!/^https:\/\//i.test(target)) e.preventDefault(); // pages https seulement
+    } else if (!hostOf(target)) e.preventDefault(); // pages https valides sans identifiants seulement
   };
   wc.on('will-frame-navigate', (e) => guard(e, e.url));
   wc.on('will-redirect', (e) => guard(e, e.url));
@@ -79,7 +92,7 @@ function moodleLogin(parent, url) {
   });
   // Liens « mot de passe oublié »… : dans le navigateur habituel.
   wc.setWindowOpenHandler(({ url: target }) => {
-    if (/^https:\/\//i.test(target)) void shell.openExternal(target);
+    openExternalUrl(target, true);
     return { action: 'deny' };
   });
   wc.on('will-attach-webview', (e) => e.preventDefault());

@@ -7,6 +7,17 @@ export const CAS_HOST = 'authentification.univ-grenoble-alpes.fr';
 export const NOTES_URL = `https://${INTRANET_HOST}/notes/`;
 export const CAS_LOGOUT = `https://${CAS_HOST}/cas/logout`;
 
+/** Nom d'hôte en minuscules d'une URL HTTPS sans identifiants, ou '' si invalide. */
+export function hostOf(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    return u.hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 /** La page de connexion de l'université s'affiche à la place des notes : pas (encore) connecté. */
 export class IntranetSessionError extends Error {
   constructor() {

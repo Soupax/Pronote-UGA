@@ -9,10 +9,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, protocol, screen, session, shell,
+  app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, protocol, screen, session,
 } = require('electron');
 
-const { DEV_URL, ORIGIN, START_URL, isAppUrl } = require('./lib/config');
+const { DEV_URL, ORIGIN, START_URL, isAppUrl, openExternalUrl } = require('./lib/config');
 const files = require('./lib/files');
 const intranet = require('./lib/intranet');
 const { cancelLogin, md5, moodleLogin } = require('./lib/login');
@@ -22,7 +22,7 @@ const settings = require('./lib/settings');
 const system = require('./lib/system');
 
 const WEB = path.join(__dirname, 'web');
-const BG = { light: '#F1F3F4', dark: '#101416' }; // fond de l'app, avant son affichage
+const BG = { light: '#ECEFF1', dark: '#141414' }; // fond de l'app, avant son affichage
 
 // Développement : données à part, pour ne jamais toucher à celles de l'app installée.
 if (!app.isPackaged) {
@@ -293,9 +293,7 @@ function createWindow(visible = false) {
 }
 
 /** Seulement des pages web, dans le navigateur de l'utilisateur. */
-function openExternal(/** @type {unknown} */ url) {
-  if (typeof url === 'string' && /^https?:\/\/[^\s]+$/i.test(url)) void shell.openExternal(url).catch(() => {});
-}
+const openExternal = (/** @type {unknown} */ url) => openExternalUrl(url);
 
 // ——— Demandes de la page ———
 
@@ -341,6 +339,15 @@ const text = (/** @type {unknown} */ v, max = 10000) => {
   return v;
 };
 
+const SECRET_KEYS = new Set([
+  'moodleToken', 'moodleUrl', 'mailAccount', 'mailToken', 'mailExpires', 'mailRenewal', 'mailPasswordAuto', 'mailPassword',
+]);
+const secretKey = (/** @type {unknown} */ v) => {
+  const k = text(v, 100);
+  if (!SECRET_KEYS.has(k)) throw new Error('clé inconnue');
+  return k;
+};
+
 function desktopSettings() {
   const s = settings.get();
   return { background: s.background, autostart: s.autostart, autostartAvailable: system.autostartAvailable() };
@@ -353,8 +360,8 @@ function registerIpc() {
       ? { version: app.getVersion(), platform: process.platform, encrypted: secrets.isEncrypted(), secrets: secrets.all() }
       : null;
   });
-  listen('secret:set', (key, value) => secrets.set(text(key, 100), text(value)));
-  handle('secret:clear', (key) => secrets.clear(text(key, 100)));
+  listen('secret:set', (key, value) => secrets.set(secretKey(key), text(value)));
+  handle('secret:clear', (key) => secrets.clear(secretKey(key)));
 
   handle('http', (req) => network.http(req));
   handle('open-file', async (req) => {
@@ -377,7 +384,7 @@ function registerIpc() {
   listen('notify', (n) => system.notify({ id: text(n?.id, 100), title: text(n?.title, 500), body: text(n?.body, 5000), open: n?.open }, (open) => {
     show();
     // Seulement une page de l'app : /mail, /devoirs…
-    if (open && /^\/[a-z/-]*$/.test(open)) win?.webContents.send('open', open);
+    if (open && /^\/[a-z]+(?:\/[a-z-]+)*$/.test(open)) win?.webContents.send('open', open);
   }));
   listen('open-external', (url) => openExternal(url));
   handle('dialog', async (d) => {

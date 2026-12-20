@@ -1,6 +1,6 @@
 // @ts-check
 'use strict';
-const { app } = require('electron');
+const { app, shell } = require('electron');
 
 /** Serveurs que l'app contacte, comme sur le téléphone. Tout le reste est bloqué. */
 const HOSTS = Object.freeze({
@@ -33,4 +33,37 @@ function allowedUrl(url, hosts = Object.values(HOSTS)) {
   return u.protocol === 'https:' && !u.port && !u.username && !u.password && hosts.includes(u.hostname);
 }
 
-module.exports = { HOSTS, DEV_URL, ORIGIN, START_URL, isAppUrl, allowedUrl };
+/**
+ * Nom d'hôte en minuscules d'une adresse HTTPS valide sans identifiants, ou '' si invalide.
+ * @param {unknown} url
+ */
+function hostOf(url) {
+  if (typeof url !== 'string') return '';
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    return u.hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Ouvre une adresse web dans le navigateur de l'utilisateur après validation stricte.
+ * @param {unknown} url
+ * @param {boolean} [httpsOnly]
+ */
+function openExternalUrl(url, httpsOnly = false) {
+  if (typeof url !== 'string' || url.length > 2048 || /[\u0000-\u001f\u007f]/.test(url)) return;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return;
+  }
+  const okProto = httpsOnly ? u.protocol === 'https:' : (u.protocol === 'https:' || u.protocol === 'http:');
+  if (!okProto || !u.hostname) return;
+  void shell.openExternal(u.toString()).catch(() => {});
+}
+
+module.exports = { HOSTS, DEV_URL, ORIGIN, START_URL, isAppUrl, allowedUrl, hostOf, openExternalUrl };

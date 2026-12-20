@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button, Field } from '@/components/ui';
 import { num, semesterOf, ueCoefs } from '@/lib/grades';
+import { UE_NAMES } from '@/lib/s1';
 import type { UeCoefs } from '@/lib/types';
 import { useStore, useSubjects } from '@/store';
 import { useTheme } from '@/theme';
@@ -38,7 +39,7 @@ export default function Coefs() {
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {[0, 1, 2].map((u) => (
               <View key={u} style={{ flex: 1 }}>
-                <Field label={`UE ${u + 1}`} value={cell(x.code, u)} keyboardType="decimal-pad"
+                <Field label={settings.semester === 1 ? UE_NAMES[u] : `UE ${u + 1}`} value={cell(x.code, u)} keyboardType="decimal-pad"
                   onChangeText={(t) => setDraft((d) => ({ ...d, [x.code]: [0, 1, 2].map((i) => (i === u ? t : d[x.code]?.[i] ?? cell(x.code, i))) }))} />
               </View>
             ))}

@@ -20,7 +20,7 @@ export function FormScreen({ title, error, children }: { title: string; error?: 
   const C = useTheme();
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <Header title={title} left={<IconBtn name="arrow-back" label="Retour" onPress={goBack} />} />
+      <Header title={title} hideNav left={<IconBtn name="arrow-back" label="Retour" onPress={goBack} />} />
       <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: 48 }, page(760)]} keyboardShouldPersistTaps="handled">
         {children}
         {error ? <Text style={{ color: C.red, fontSize: 14 }}>{error}</Text> : null}

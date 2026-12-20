@@ -86,6 +86,7 @@ function setAutostart(on) {
   }
   // AppImage : son propre chemin, qui peut changer si l'utilisateur la déplace (réécrit à chaque lancement).
   const exe = process.env.APPIMAGE || process.execPath;
+  if (!path.isAbsolute(exe) || /[\r\n\0]/.test(exe)) return;
   // La valeur d'une clé .desktop protège aussi les barres obliques inverses.
   const exec = execArg(exe).replace(/\\/g, '\\\\');
   fs.mkdirSync(path.dirname(file), { recursive: true });

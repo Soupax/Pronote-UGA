@@ -4,9 +4,11 @@ import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { FormScreen, useGoBack } from '@/components/form-screen';
 import { Button, Card, Field, Segments, Toggle } from '@/components/ui';
 import { alert } from '@/lib/alert';
+import { deleteAvatar, pickAvatar } from '@/lib/avatar';
 import { purgeCache } from '@/lib/cache';
 import { desktop, thisDevice, type DesktopSettings } from '@/lib/desktop';
 import { adeId as parseId } from '@/lib/ical';
@@ -93,7 +95,7 @@ function MoodleCard() {
 
 export default function SettingsScreen() {
   const C = useTheme();
-  const { settings, adeId, homework, set, connectAde } = useStore();
+  const { settings, adeId, avatar, homework, set, connectAde } = useStore();
   const goBack = useGoBack();
   const [name, setName] = useState(settings.name);
   const [lastName, setLastName] = useState(settings.lastName);
@@ -145,6 +147,21 @@ export default function SettingsScreen() {
     if (on) keepRunning();
   };
 
+  const changeAvatar = async () => {
+    setError('');
+    try {
+      const uri = await pickAvatar();
+      if (uri) set('avatar', () => uri);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Impossible de changer la photo de profil.');
+    }
+  };
+
+  const clearAvatar = () => {
+    deleteAvatar();
+    set('avatar', () => '');
+  };
+
   const submit = async () => {
     if (busy) return;
     if (!name.trim() || !lastName.trim()) return setError('Entre ton prénom et ton nom.');
@@ -175,6 +192,13 @@ export default function SettingsScreen() {
       </Card>
       <Card title="Profil" icon="person-outline">
         <View style={inner}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Avatar size={64} borderWidth={2} />
+            <View style={{ flex: 1, gap: 8 }}>
+              <Button kind="plain" label={avatar ? 'Changer la photo' : 'Choisir une photo de profil'} onPress={() => void changeAvatar()} />
+              {avatar ? <Button kind="danger" label="Retirer la photo" onPress={clearAvatar} /> : null}
+            </View>
+          </View>
           <Field label="Prénom" value={name} onChangeText={setName} autoCapitalize="words" />
           <Field label="Nom" value={lastName} onChangeText={setLastName} autoCapitalize="words" />
           <Field label="Formation et groupe" value={group} onChangeText={setGroup} />

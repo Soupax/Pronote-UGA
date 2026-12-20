@@ -1,11 +1,11 @@
 import { Networking } from 'react-native';
 
-import { CAS_HOST, CAS_LOGOUT, IntranetSessionError, NOTES_URL } from './intranet';
+import { CAS_HOST, CAS_LOGOUT, hostOf, IntranetSessionError, NOTES_URL } from './intranet';
 
 // Téléphone : la session de l'intranet est celle ouverte dans la page de connexion (cookies du système).
 // Seules ces requêtes envoient des cookies : Moodle et le webmail les refusent (credentials: 'omit').
 
-export const hostOf = (url: string) => url.match(/^https:\/\/([^/?#]+)/i)?.[1]?.toLowerCase() ?? '';
+export { hostOf };
 
 /** HTML de la page des notes. */
 export async function fetchNotesPage(): Promise<string> {

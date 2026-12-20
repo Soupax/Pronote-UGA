@@ -96,7 +96,7 @@ function renew(): Promise<string> {
     const mode = mailRenewal();
     if (account && !memory.account && mode === 'auto') password = loadSecret('mailPasswordAuto');
     // « mailPasswordLocked » peut venir d'une version sans choix enregistré.
-    else if (account && !memory.account) {
+    else if (account && !memory.account && mode === 'lock') {
       try {
         password = await loadLocked('mailPasswordLocked');
       } catch {

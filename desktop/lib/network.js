@@ -16,6 +16,7 @@ function apiSession() {
     api = session.fromPartition('api', { cache: false });
     api.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !allowedUrl(details.url) }));
     api.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    api.setPermissionCheckHandler(() => false);
   }
   return api;
 }
@@ -44,10 +45,14 @@ async function request(url, init, hosts, read) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120000); // filet de sécurité : l'app a ses propres délais
   try {
-    const r = await apiSession().fetch(url, { ...init, credentials: 'omit', cache: 'no-store', signal: ctrl.signal });
+    let r;
+    try {
+      r = await apiSession().fetch(url, { ...init, credentials: 'omit', cache: 'no-store', signal: ctrl.signal });
+    } catch (e) {
+      throw new Error(netMessage(e));
+    }
+    if (r.url && !allowedUrl(r.url, hosts)) throw new Error('adresse non autorisée');
     return await read(r);
-  } catch (e) {
-    throw new Error(netMessage(e));
   } finally {
     clearTimeout(timer);
   }
@@ -67,21 +72,28 @@ function mailCookie(headers) {
 
 const ALL = Object.values(HOSTS);
 
+const MAX_BODY = 25 * 1024 * 1024;
+const MAX_UPLOAD = 30 * 1024 * 1024;
+
 /**
  * Requête de l'app (EDT, Moodle, webmail) : texte seulement.
  * @param {{ url: string, method?: string, headers?: Record<string, string>, body?: string }} req
  */
 function http(req) {
+  if (!req || typeof req !== 'object') throw new Error('requête invalide');
   const post = req.method === 'POST';
+  const body = post ? String(req.body ?? '') : undefined;
+  if (body !== undefined && body.length > MAX_BODY) throw new Error('requête trop volumineuse');
   const type = Object.entries(req.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1];
   /** @type {Record<string, string>} */
   const headers = typeof type === 'string' ? { 'Content-Type': type } : {};
-  return request(req.url, { method: post ? 'POST' : 'GET', headers, body: post ? String(req.body ?? '') : undefined }, ALL,
+  return request(req.url, { method: post ? 'POST' : 'GET', headers, body }, ALL,
     async (r) => ({ status: r.status, body: await r.text() }));
 }
 
 /** Fichiers Moodle (jeton dans l'adresse) et pièces jointes (session du webmail). */
 function download(/** @type {{ folder: string, url: string, headers?: Record<string, string> }} */ req) {
+  if (!req || typeof req !== 'object') throw new Error('requête invalide');
   const moodle = req.folder === 'moodle';
   const host = moodle ? HOSTS.moodle : HOSTS.mail;
   const headers = moodle ? {} : mailCookie(req.headers);
@@ -93,9 +105,15 @@ function download(/** @type {{ folder: string, url: string, headers?: Record<str
 
 /** Pièce jointe déposée sur le serveur de mail avant l'envoi. */
 function upload(/** @type {{ url: string, headers?: Record<string, string>, name: string, type?: string, data: ArrayBuffer | Uint8Array }} */ req) {
+  if (!req || typeof req !== 'object') throw new Error('requête invalide');
   if (!String(req.url).startsWith(`https://${HOSTS.mail}/service/upload?`)) throw new Error('adresse non autorisée');
+  const raw = req.data;
+  if (!(raw instanceof Uint8Array || raw instanceof ArrayBuffer)) throw new Error('données de fichier invalides');
+  const view = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  if (view.byteLength > MAX_UPLOAD) throw new Error('fichier trop volumineux');
   const form = new FormData();
-  const bytes = Buffer.from(req.data instanceof Uint8Array ? req.data : new Uint8Array(req.data));
+  const bytes = new Uint8Array(view.byteLength);
+  bytes.set(view);
   form.append('file', new Blob([bytes], { type: typeof req.type === 'string' && req.type ? req.type : 'application/octet-stream' }),
     String(req.name).slice(0, 200) || 'fichier');
   return request(req.url, { method: 'POST', body: form, headers: mailCookie(req.headers) }, [HOSTS.mail],

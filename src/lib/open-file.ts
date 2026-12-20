@@ -10,11 +10,16 @@ import type { Attachment } from './zimbra';
 
 async function open(folder: CacheFolder, name: string, mimetype: string | undefined, url: string, headers?: Record<string, string>) {
   let file: File;
+  const dir = newCacheDir(folder);
   try {
-    const dir = newCacheDir(folder);
     const safe = name.replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '') || 'fichier';
     file = await File.downloadFileAsync(url, new File(dir, safe), { idempotent: true, headers });
   } catch {
+    try {
+      dir.delete();
+    } catch {
+      // Le cache sera vidé au prochain passage.
+    }
     // Message volontairement générique : l'erreur d'origine peut contenir un jeton.
     throw new Error('Téléchargement impossible.');
   }

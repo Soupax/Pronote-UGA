@@ -1,0 +1,11 @@
+{
+  "name": "pronote-uga",
+  "displayName": "Pronote UGA",
+  "version": "1.0.0",
+  "description": "Sous-agents spécialisés pour l'audit de sécurité et la vérification multiplateforme (Android / Electron) de Pronote UGA.",
+  "suggestedPrompts": [
+    "Auditer la sécurité du pont Electron et des flux CAS/Moodle/Intranet",
+    "Vérifier la parité natif/web et lancer les checks TypeScript et smoke tests",
+    "Préparer une nouvelle version et vérifier la cohérence des builds"
+  ]
+}

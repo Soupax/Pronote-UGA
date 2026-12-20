@@ -37,7 +37,8 @@ export async function soap(name: string, ns: string, body: Json, token?: string)
   if (fault) {
     const code: string = fault.Detail?.Error?.Code ?? '';
     if (code === 'service.AUTH_REQUIRED' || code === 'service.AUTH_EXPIRED') throw new SessionError('session expirée');
-    if (/^account\.(AUTH_FAILED|NO_SUCH_ACCOUNT|CHANGE_PASSWORD|ACCOUNT_INACTIVE)$/.test(code)) throw new LoginError('identifiant ou mot de passe refusé');
+    if (/^account\.(AUTH_FAILED|NO_SUCH_ACCOUNT|CHANGE_PASSWORD|ACCOUNT_INACTIVE|ACCOUNT_LOCKED|TWO_FACTOR_AUTH_REQUIRED)$/.test(code))
+      throw new LoginError('identifiant ou mot de passe refusé');
     if (code === 'mail.SEND_ABORTED_ADDRESS_FAILURE' || code === 'mail.SEND_PARTIAL_ADDRESS_FAILURE')
       throw new Error('une adresse a été refusée par le serveur');
     throw new Error(fault.Reason?.Text ?? code);
@@ -59,7 +60,7 @@ export async function authenticate(account: string, password: string): Promise<S
     account: { by: 'name', _content: account },
     password: { _content: password },
   });
-  if (r.twoFactorAuthRequired?._content) throw new Error('la double authentification Zimbra n’est pas gérée');
+  if (r.twoFactorAuthRequired?._content) throw new LoginError('la double authentification Zimbra n’est pas gérée');
   const token = r.authToken?.[0]?._content;
   if (!token) throw new Error('le serveur n’a pas renvoyé de session');
   const lifetime = Number(r.lifetime);

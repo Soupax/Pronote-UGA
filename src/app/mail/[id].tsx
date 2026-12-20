@@ -12,7 +12,7 @@ export default function MailView() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Message" left={<IconBtn name="arrow-back" label="Retour" onPress={back} />} />
+      <Header title="Message" hideNav left={<IconBtn name="arrow-back" label="Retour" onPress={back} />} />
       <MailReader id={id} onDeleted={goBack} />
     </View>
   );

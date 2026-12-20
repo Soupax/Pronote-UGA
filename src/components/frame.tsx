@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 
-/** Sur le téléphone, rien autour des écrans (voir frame.web.tsx pour l'ordinateur). */
+import { PronoteDrawerProvider } from './pronote-drawer';
+
+/** Sur téléphone : fournit le tiroir de navigation Pronote (voir frame.web.tsx pour l'ordinateur). */
 export function Frame({ children }: { ready: boolean; children: ReactNode }) {
-  return children;
+  return <PronoteDrawerProvider>{children}</PronoteDrawerProvider>;
 }

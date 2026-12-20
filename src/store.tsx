@@ -29,6 +29,10 @@ type Data = {
   intranetHidden: string[];
   /** Dernière récupération des notes de l'intranet. */
   notesSyncedAt: number;
+  /** Pense-bête personnel affiché sur l'accueil. */
+  memo: string;
+  /** URI locale ou data URL de la photo de profil choisie par l'utilisateur. */
+  avatar: string;
 };
 
 const month = new Date().getMonth();
@@ -40,7 +44,7 @@ const EMPTY: Data = {
   settings: {
     name: '',
     lastName: '',
-    theme: 'light',
+    theme: 'auto',
     group: '',
     semester: month >= 1 && month <= 6 ? 2 : 1,
     reminders: false,
@@ -51,6 +55,8 @@ const EMPTY: Data = {
   moodleUser: 0,
   intranetHidden: [],
   notesSyncedAt: 0,
+  memo: '',
+  avatar: '',
 };
 
 const KEYS = Object.keys(EMPTY) as (keyof Data)[];
@@ -78,7 +84,7 @@ async function download(url: string): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const r = await http(url, { signal: ctrl.signal });
+    const r = await http(url, { credentials: 'omit', signal: ctrl.signal });
     if (r.status === 404) throw new Error('aucun emploi du temps avec cet identifiant');
     if (!r.ok) throw new Error(`erreur ${r.status} du serveur`);
     return await r.text();

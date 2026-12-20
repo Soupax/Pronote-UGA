@@ -5,6 +5,7 @@ import { WebView } from 'react-native-webview';
 
 import { useGoBack } from '@/components/form-screen';
 import { Button, Header, IconBtn } from '@/components/ui';
+import { hostOf } from '@/lib/intranet';
 import { isTokenUrl, launchUrl, readToken } from '@/lib/moodle';
 import { useStore } from '@/store';
 import { useTheme } from '@/theme';
@@ -38,13 +39,13 @@ export default function MoodleLogin() {
     }
   };
 
-  // Seules les pages https s'ouvrent ; l'adresse de retour est interceptée.
+  // Seules les pages https valides s'ouvrent ; l'adresse de retour est interceptée.
   const allow = (url: string): boolean => {
     if (isTokenUrl(url)) {
       void finish(url);
       return false;
     }
-    return url.startsWith('https://') || url === 'about:blank';
+    return url === 'about:blank' || hostOf(url) !== '';
   };
 
   const retry = () => {
@@ -55,7 +56,7 @@ export default function MoodleLogin() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Connexion Moodle" subtitle={host} left={<IconBtn name="close" label="Fermer" onPress={goBack} />} />
+      <Header title="Connexion Moodle" subtitle={host} hideNav left={<IconBtn name="close" label="Fermer" onPress={goBack} />} />
       {error ? (
         <View style={{ padding: 16, gap: 16 }}>
           <Text style={{ color: C.red }}>{error}</Text>
@@ -77,7 +78,7 @@ export default function MoodleLogin() {
           onShouldStartLoadWithRequest={(r) => allow(r.url)}
           onNavigationStateChange={(s) => {
             if (isTokenUrl(s.url)) void finish(s.url);
-            else setHost(s.url.match(/^https:\/\/([^/?#]+)/)?.[1] ?? '');
+            else setHost(hostOf(s.url));
           }}
           onError={({ nativeEvent: n }) => {
             if (isTokenUrl(n.url)) void finish(n.url);

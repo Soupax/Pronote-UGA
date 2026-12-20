@@ -48,3 +48,6 @@ example
 
 # App pour ordinateur : version web exportée (scripts/build-desktop.sh)
 desktop/web/
+
+# Captures et vidéos de maquettes locales
+maquette/

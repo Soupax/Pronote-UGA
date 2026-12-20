@@ -38,8 +38,8 @@ export default function IntranetLogin() {
     }
   };
 
-  // Pages https seulement : l'authentification renforcée peut passer par d'autres serveurs de l'université.
-  const allow = (url: string): boolean => url === 'about:blank' || /^https:\/\//i.test(url);
+  // Pages https valides sans identifiants : l'authentification renforcée peut passer par d'autres serveurs de l'université.
+  const allow = (url: string): boolean => url === 'about:blank' || hostOf(url) !== '';
 
   // Session fermée en quittant cet écran, notes récupérées ou non.
   useEffect(() => () => void logoutIntranet().catch(() => {}), []);
@@ -51,7 +51,7 @@ export default function IntranetLogin() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Notes de l’intranet" subtitle={host} left={<IconBtn name="close" label="Fermer" onPress={goBack} />} />
+      <Header title="Notes de l’intranet" subtitle={host} hideNav left={<IconBtn name="close" label="Fermer" onPress={goBack} />} />
       {error ? (
         <View style={{ padding: 16, gap: 16 }}>
           <Text style={{ color: C.red }}>{error}</Text>
@@ -64,7 +64,8 @@ export default function IntranetLogin() {
             source={{ uri: NOTES_URL }}
             // Pas de navigation privée : l'app lit les notes avec les cookies de cette page, effacés en quittant.
             incognito={false}
-            originWhitelist={['https://*']}
+            // originWhitelist='*' pour que onShouldStartLoadWithRequest intercepte et bloque tout schéma non-HTTPS.
+            originWhitelist={['*']}
             setSupportMultipleWindows={false}
             onShouldStartLoadWithRequest={(r) => allow(r.url)}
             onNavigationStateChange={(s) => {

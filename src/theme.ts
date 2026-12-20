@@ -4,43 +4,105 @@ import { StyleSheet, useColorScheme, type TextStyle, type ViewStyle } from 'reac
 import { useStore } from './store';
 
 const LIGHT = {
-  green: '#17795E', // texte et icônes
-  fill: '#17795E', // fonds sous du texte blanc
-  greenDark: '#0F5E48',
-  greenSoft: '#E3F2EC',
-  bg: '#F1F3F4',
+  green: '#007E66', // texte et icônes Pronote
+  fill: '#007E66', // fonds sous du texte blanc
+  greenDark: '#005F4C',
+  greenSoft: '#E2F2EE',
+  bg: '#ECEFF1',
   card: '#FFFFFF',
-  soft: '#F8FAFA',
-  tag: '#E8ECEE',
-  tagText: '#475359',
-  text: '#20292D',
-  muted: '#627076',
-  faint: '#A9B3B7',
-  line: '#E1E5E7',
+  soft: '#F5F8F7',
+  tag: '#E5ECEA',
+  tagText: '#3A4A46',
+  text: '#1E2629',
+  muted: '#606E73',
+  faint: '#A2AEB2',
+  line: '#DCE3E5',
   red: '#C62828',
-  redFill: '#C62828', // fond sous du texte blanc
+  redFill: '#C62828',
   redSoft: '#FDECEA',
+  // Tokens fidèles à la charte Pronote
+  header: '#007E66',
+  headerAccent: '#FFF35C',
+  headerSub: '#D3EFE8',
+  avatarBg: '#0A5E4D',
+  pill: '#0A6E5A',
+  pillText: '#FFFFFF',
+  tealBorder: '#97C7BC',
+  tabBg: '#F4F7F6',
+  tabActiveBg: '#E1F0EC',
+  tabIndicator: '#007E66',
+  statusBlue: '#1264AB',
+  infoBg: '#E3F0FA',
+  infoText: '#0B4F7D',
+  memoBg: '#F4CA4B',
+  memoText: '#2A2105',
+  memoTitle: '#5A460D',
+  memoPlaceholder: '#7A621E',
+  memoMark: 'rgba(130, 96, 10, 0.14)',
+  badgeYellow: '#F4C842',
+  badgeYellowText: '#1E1E1E',
+  chipOnBg: '#D4ECE6',
+  chipOnText: '#113029',
+  watermark: 'rgba(0, 126, 102, 0.09)',
+  drawerBg: '#3D4443',
+  drawerActive: '#1E6B59',
+  drawerRail: '#E6E8EA',
+  drawerRailIcon: '#333333',
+  footerBg: '#E2E7E9',
+  footerText: '#435055',
+  dateBoxBorder: '#B4C0C4',
 };
 
 export type Palette = typeof LIGHT;
 
 const DARK: Palette = {
-  green: '#5CC9A7',
-  fill: '#13664F',
-  greenDark: '#8ADBC0',
-  greenSoft: '#17332B',
-  bg: '#101416',
-  card: '#1B2124',
-  soft: '#20282B',
-  tag: '#2E383C',
-  tagText: '#C3CDD1',
-  text: '#E8EDEF',
-  muted: '#9AA7AD',
-  faint: '#5D696E',
-  line: '#2C3539',
+  green: '#24B094',
+  fill: '#007E66',
+  greenDark: '#8CE0CC',
+  greenSoft: '#16352E',
+  bg: '#141414',
+  card: '#1F1F1F',
+  soft: '#262626',
+  tag: '#2C3230',
+  tagText: '#C5D0CD',
+  text: '#F0F2F2',
+  muted: '#A0A8AB',
+  faint: '#626A6D',
+  line: '#2E3432',
   red: '#FF8A80',
   redFill: '#B3362F',
   redSoft: '#3A1F1E',
+  // Tokens fidèles aux captures Pronote sombre
+  header: '#007E66',
+  headerAccent: '#FFF35C',
+  headerSub: '#D3EFE8',
+  avatarBg: '#0A5E4D',
+  pill: '#0B6B57',
+  pillText: '#FFFFFF',
+  tealBorder: '#156655',
+  tabBg: '#242424',
+  tabActiveBg: '#1A342F',
+  tabIndicator: '#C4E9E0',
+  statusBlue: '#0E5A9C',
+  infoBg: '#0B4F7D',
+  infoText: '#FFFFFF',
+  memoBg: '#F4CA4B',
+  memoText: '#2A2105',
+  memoTitle: '#5A460D',
+  memoPlaceholder: '#7A621E',
+  memoMark: 'rgba(130, 96, 10, 0.15)',
+  badgeYellow: '#F4C842',
+  badgeYellowText: '#1E1E1E',
+  chipOnBg: '#D7EEE8',
+  chipOnText: '#12312A',
+  watermark: 'rgba(11, 118, 96, 0.17)',
+  drawerBg: '#474747',
+  drawerActive: '#1E6B59',
+  drawerRail: '#E6E8EA',
+  drawerRailIcon: '#3A3A3A',
+  footerBg: '#4A4A4A',
+  footerText: '#E2E6E8',
+  dateBoxBorder: '#6A7073',
 };
 
 /** Thème choisi dans les réglages ; « auto » suit celui du système. */
@@ -50,7 +112,7 @@ export function useDark(): boolean {
   return (theme === 'auto' ? system : theme) === 'dark';
 }
 
-/** Palette choisie dans les réglages ; « auto » suit le thème du téléphone. */
+/** Palette choisie dans les réglages ; « auto » suit le thème de l'appareil. */
 export function useTheme(): Palette {
   return useDark() ? DARK : LIGHT;
 }
@@ -64,8 +126,8 @@ export function makeStyles<const T extends Record<string, ViewStyle | TextStyle>
 }
 
 const PALETTE = [
-  '#E5737A', '#4C9BD6', '#8E6CC0', '#E39A3B', '#3FA796', '#C65D9B',
-  '#6C8F3C', '#5B73C9', '#B8804F', '#2F9FB0', '#D9654A', '#7A7F3A',
+  '#D84336', '#2E5EB5', '#7E3491', '#DF8628', '#44A84A', '#C84C84',
+  '#6F9435', '#586AC7', '#B87A40', '#1E9B8A', '#D46044', '#7A7F3A',
 ];
 
 /** Couleur stable par matière (« Maths » garde la sienne d'un semestre à l'autre). */

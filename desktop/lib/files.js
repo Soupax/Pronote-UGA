@@ -26,18 +26,21 @@ const RISKY = new Set([
   'lnk', 'url', 'website', 'scf', 'reg', 'cpl', 'inf', 'ins', 'isp', 'dll', 'sys', 'drv', 'ocx', 'gadget', 'chm',
   'hlp', 'jar', 'jnlp', 'xbap', 'xll', 'settingcontent-ms', 'search-ms', 'searchconnector-ms', 'library-ms',
   'diagcab', 'theme', 'themepack', 'iso', 'img', 'vhd', 'vhdx', 'cab', 'sh', 'bash', 'zsh', 'csh', 'ksh', 'run',
-  'bin', 'out', 'elf', 'appimage', 'flatpakref', 'snap', 'deb', 'rpm', 'desktop', 'py', 'pyw', 'pyc', 'pl', 'rb',
-  'php', 'apk', 'app', 'command', 'workflow', 'action', 'pkg', 'dmg', 'crx', 'xpi',
+  'bin', 'out', 'elf', 'appimage', 'flatpak', 'flatpakref', 'snap', 'deb', 'rpm', 'desktop', 'py', 'pyw', 'pyc', 'pyz', 'pyzw',
+  'pl', 'rb', 'php', 'apk', 'app', 'command', 'workflow', 'action', 'pkg', 'dmg', 'crx', 'xpi',
+  'docm', 'xlsm', 'pptm', 'dotm', 'xltm', 'potm', 'xlam', 'ppam', 'msc', 'sct', 'one', 'onetoc2', 'iqy', 'slk',
+  'svg', 'html', 'htm', 'mht', 'mhtml',
 ]);
 
 const extOf = (/** @type {string} */ name) => path.extname(name).slice(1).toLowerCase();
 
-/** Nom de fichier sans dossier ni caractère refusé par Windows ou Linux. */
+/** Nom de fichier sans dossier ni caractère refusé par Windows ou Linux (ni contrôle BiDi). */
 function safeName(/** @type {unknown} */ input) {
   let name = String(input ?? '').normalize('NFC')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_')
     .replace(/^[.\s]+|[.\s]+$/g, '');
-  const ext = path.extname(name).slice(0, 12);
+  const ext = path.extname(name).slice(0, 20);
   const base = name.slice(0, name.length - ext.length).slice(0, 120).replace(/[.\s]+$/, '');
   name = base ? base + ext : `fichier${ext}`;
   // Noms réservés par Windows, même suivis d'une extension.
