@@ -1,6 +1,7 @@
 import { isRunningInExpoGo } from 'expo';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
+import { Platform } from 'react-native';
 
 import { canNotifyMail, checkMail, mailNotifyOn, resetMailCheck } from './mail-check';
 import { clear, save } from './storage';
@@ -15,7 +16,7 @@ async function notify(id: string, title: string, body: string): Promise<void> {
   await N.scheduleNotificationAsync({
     identifier: id,
     content: { title, body, data: { open: 'mail' } },
-    trigger: { channelId: CHANNEL },
+    trigger: Platform.OS === 'android' ? { channelId: CHANNEL } : null,
   });
 }
 
@@ -42,14 +43,16 @@ export async function setMailNotify(on: boolean): Promise<string> {
     if (!isRunningInExpoGo() && (await TaskManager.isTaskRegisteredAsync(TASK))) await BackgroundTask.unregisterTaskAsync(TASK);
     return '';
   }
-  if (isRunningInExpoGo()) return 'Les notifications mail ne marchent que dans l’APK.';
+  if (isRunningInExpoGo()) return 'Les notifications mail ne marchent que dans l’app installée.';
   if (!canNotifyMail()) return 'Connecte-toi d’abord au webmail avec « Rester connecté ».';
   const N = await import('expo-notifications');
-  await N.setNotificationChannelAsync(CHANNEL, {
-    name: 'Mails',
-    importance: N.AndroidImportance.DEFAULT,
-    lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE, // contenu masqué si le téléphone est réglé ainsi
-  });
+  if (Platform.OS === 'android') {
+    await N.setNotificationChannelAsync(CHANNEL, {
+      name: 'Mails',
+      importance: N.AndroidImportance.DEFAULT,
+      lockscreenVisibility: N.AndroidNotificationVisibility.PRIVATE, // contenu masqué si le téléphone est réglé ainsi
+    });
+  }
   if (!(await N.requestPermissionsAsync()).granted) return 'Autorise les notifications pour l’app, puis réessaie.';
   if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available)
     return 'Le téléphone interdit les tâches en arrière-plan pour l’app.';

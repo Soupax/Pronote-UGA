@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publie une release GitLab : scripts/release.sh <version> [fichier…]
-# Fichiers : APK (Android), AppImage (Linux), installateur .exe (Windows).
+# Fichiers : APK (Android), IPA (iOS SideStore/AltStore), AppImage (Linux), installateur .exe (Windows).
 # Sans fichier indiqué : ceux de la version trouvés dans dist/ et dist/desktop/.
 # Le jeton (portée « api ») est demandé sans être affiché ni enregistré.
 set -euo pipefail
@@ -14,6 +14,7 @@ cd "$(dirname "$0")/.."
 FILES=("$@")
 if [ ${#FILES[@]} -eq 0 ]; then
   for f in "dist/pronote-uga-$VERSION.apk" \
+    "dist/pronote-uga-$VERSION.ipa" \
     "dist/desktop/pronote-uga-$VERSION-linux-x86_64.AppImage" \
     "dist/desktop/pronote-uga-$VERSION-windows-setup.exe"; do
     [ -f "$f" ] && FILES+=("$f")
@@ -21,12 +22,13 @@ if [ ${#FILES[@]} -eq 0 ]; then
 fi
 [ ${#FILES[@]} -gt 0 ] || { echo "Aucun fichier à publier pour la version $VERSION." >&2; exit 1; }
 
-# Nom publié : l'APK prend le nom de la version ; les autres le gardent (il contient déjà la version).
+# Nom publié : l'APK et l'IPA prennent le nom de la version ; les autres le gardent (il contient déjà la version).
 NAMES=()
 for f in "${FILES[@]}"; do
   [ -f "$f" ] || { echo "Fichier introuvable : $f" >&2; exit 1; }
   case $f in
     *.apk) NAMES+=("pronote-uga-$VERSION.apk") ;;
+    *.ipa) NAMES+=("pronote-uga-$VERSION.ipa") ;;
     *.AppImage | *.exe)
       name=$(basename "$f")
       [[ $name == *"-$VERSION-"* ]] || { echo "$name n'est pas en version $VERSION." >&2; exit 1; }
@@ -57,7 +59,7 @@ done
 BODY=$(python3 - "$VERSION" "${ENTRIES[@]}" <<'PY'
 import json, sys
 version, entries = sys.argv[1], [e.split('\t') for e in sys.argv[2:]]
-kind = lambda n: ('Android 7 et plus', 0) if n.endswith('.apk') else ('Windows 10 et 11 (64 bits)', 1) if n.endswith('.exe') else ('Linux (64 bits)', 2)
+kind = lambda n: ('Android 7 et plus', 0) if n.endswith('.apk') else ('iOS (SideStore / AltStore)', 1) if n.endswith('.ipa') else ('Windows 10 et 11 (64 bits)', 2) if n.endswith('.exe') else ('Linux (64 bits)', 3)
 entries.sort(key=lambda e: kind(e[0])[1])
 lines = [f'Pronote UGA {version}.', '', '| Appareil | Fichier |', '|---|---|']
 lines += [f'| {kind(n)[0]} | `{n}` |' for n, _, _ in entries]

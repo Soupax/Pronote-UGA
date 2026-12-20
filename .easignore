@@ -1,0 +1,13 @@
+# Fichiers inutiles lors d'un build mobile EAS (garde l'archive envoyée à Expo très légère)
+node_modules/
+desktop/
+dist/
+android/
+ios/
+maquette/
+.expo/
+.agents/
+*.apk
+*.ipa
+*.ics
+.env*

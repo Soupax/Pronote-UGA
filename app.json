@@ -8,7 +8,14 @@
     "scheme": "pronoteuga",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/icon.png"
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "fr.perso.pronoteuga",
+      "buildNumber": "7",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Déverrouiller l’accès sécurisé au webmail UGA",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "allowBackup": false,

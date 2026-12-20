@@ -1,0 +1,50 @@
+build:
+  name: Build unsigned iOS IPA (SideStore / AltStore)
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/prebuild
+    - run:
+        name: Install CocoaPods
+        command: |
+          set -euo pipefail
+          cd ios
+          pod install
+    - run:
+        name: Compile Release & package unsigned IPA
+        command: |
+          set -euo pipefail
+          cd ios
+
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/build/$SCHEME.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            archive
+
+          APP_DIR=$(find "$PWD/build/$SCHEME.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP_DIR"
+
+          # Nettoyage de toute signature résiduelle pour re-signature propre par SideStore / AltStore.
+          rm -rf "$APP_DIR/_CodeSignature" "$APP_DIR/embedded.mobileprovision"
+
+          rm -rf "$PWD/build/Payload" "$PWD/build/pronote-uga.ipa"
+          mkdir -p "$PWD/build/Payload"
+          cp -R "$APP_DIR" "$PWD/build/Payload/"
+          cd "$PWD/build"
+          zip -qr "pronote-uga.ipa" Payload
+          ls -lh pronote-uga.ipa
+    - eas/upload_artifact:
+        name: Upload unsigned IPA
+        inputs:
+          type: application-archive
+          path: ios/build/pronote-uga.ipa

@@ -1,0 +1,14 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "ios-unsigned": {
+      "withoutCredentials": true,
+      "ios": {
+        "config": "ios-unsigned.yml"
+      }
+    }
+  }
+}
