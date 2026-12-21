@@ -56,6 +56,8 @@ Sur téléphone, la navigation passe par le bandeau supérieur (photo de profil,
 
 ## Installation
 
+Les installateurs prêts à l'emploi sont disponibles sur les [releases GitHub](https://github.com/Soupax/Pronote-UGA/releases) et sur le [GitLab de l'IUT](https://gitlab.iut-valence.fr/soupaa/pronote-uga/-/releases).
+
 ### Télécharger l'APK (Android 7 ou plus)
 
 1. Télécharger le fichier `.apk` de la [dernière version](https://gitlab.iut-valence.fr/soupaa/pronote-uga/-/releases).

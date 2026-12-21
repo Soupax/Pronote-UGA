@@ -48,18 +48,23 @@ Ce script :
 - construit sous `dist/desktop/` l'AppImage Linux et/ou l'installateur Windows NSIS (via un préfixe Wine isolé `~/.cache/pronote-uga-build/wine`, sans toucher `~/.wine`) ;
 - génère les fichiers `.sha256` correspondants.
 
-## 4. Publier ou nettoyer une release GitLab
+## 4. Publier ou nettoyer une release (GitLab et GitHub)
 
-- **Publication** (interactive — le jeton GitLab portée `api` est saisi au prompt sans affichage) :
+- **GitLab** (interactive — le jeton GitLab portée `api` est saisi au prompt sans affichage) :
   ```bash
   bash scripts/release.sh <version>
   ```
-  Le script repère automatiquement `dist/pronote-uga-<version>.apk`, `dist/desktop/pronote-uga-<version>-linux-x86_64.AppImage` et `dist/desktop/pronote-uga-<version>-windows-setup.exe`, calcule les empreintes SHA-256 et crée le tag/release `v<version>`.
-- **Suppression d'anciennes releases** :
+  Le script repère automatiquement `dist/pronote-uga-<version>.apk`, `dist/pronote-uga-<version>.ipa`, `dist/desktop/pronote-uga-<version>-linux-x86_64.AppImage` et `dist/desktop/pronote-uga-<version>-windows-setup.exe`, calcule les empreintes SHA-256 et crée la release `v<version>`.
+- **GitHub** (interactive — le jeton GitHub `Contents: Read and write` ou `repo` est saisi au prompt sans affichage) :
+  ```bash
+  bash scripts/release-github.sh <version>
+  ```
+  Même détection automatique des 4 fichiers, calcul SHA-256 et création ou mise à jour idempotente de la release `v<version>` sur `Soupax/Pronote-UGA`.
+- **Suppression d'anciennes releases GitLab** :
   ```bash
   bash scripts/unrelease.sh --anciennes
   # ou :
   bash scripts/unrelease.sh <version>...
   ```
 
-> **Sécurité** : ne jamais passer le jeton GitLab en argument de ligne de commande, ne jamais l'écrire dans un fichier et ne jamais le journaliser. Confirmer avec l'utilisateur avant toute action de publication ou suppression distante.
+> **Sécurité** : ne jamais passer les jetons GitLab ou GitHub en argument de ligne de commande, ne jamais les écrire dans un fichier et ne jamais les journaliser. Confirmer avec l'utilisateur avant toute action de publication ou suppression distante.
