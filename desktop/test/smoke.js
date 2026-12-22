@@ -55,6 +55,15 @@ function check(name, ok, detail = '') {
   }, 0));
   await page.waitForTimeout(300);
   check('CSP : eval et script en ligne bloqués', await page.evaluate(() => window.__eval === false && !window.__inline));
+  // Mails HTML : les images distantes sont autorisées (img-src https:), le reste est inchangé.
+  const imgCsp = await page.evaluate(() => new Promise((resolve) => {
+    let blocked = false;
+    document.addEventListener('securitypolicyviolation', (e) => { if (e.violatedDirective.startsWith('img-src')) blocked = true; });
+    const img = new Image();
+    img.src = 'https://example.com/pixel.png';
+    setTimeout(() => resolve(!blocked), 400);
+  }));
+  check('CSP : images distantes des mails autorisées', imgCsp);
   check('connexion directe bloquée', await page.evaluate(() => fetch('https://example.com/').then(() => false, () => true)));
 
   // Requêtes par Electron : seulement les serveurs de l'IUT et de l'UGA, en https.

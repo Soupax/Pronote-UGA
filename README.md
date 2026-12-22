@@ -245,7 +245,7 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - Un mot de passe refusé (ou un compte verrouillé / 2FA) n'est jamais réessayé en boucle : les identifiants sont effacés, pour éviter de bloquer le compte.
 - La déconnexion demande aussi au serveur de **fermer la session** et signale s'il ne l'a pas confirmé.
 - Les notifications de nouveaux mails sont **désactivées par défaut** et demandent « Rester connecté ». L'app interroge directement le serveur, toutes les 15 minutes au mieux, et affiche l'expéditeur et l'objet. Sans le mode Automatique, elles s'arrêtent à l'expiration de la session.
-- Les mails sont affichés en **texte** : ni script, ni image distante. Pour les mails HTML, l'adresse réelle des liens est affichée.
+- Les mails HTML sont affichés **mis en forme** (mise en page, images) après nettoyage : scripts, formulaires et cadres sont supprimés, et le rendu n'exécute **jamais de JavaScript** (WebView sans JS sur mobile, CSP stricte sur ordinateur). Les **images distantes se chargent automatiquement** : l'expéditeur peut ainsi savoir que tu as ouvert le mail (pixel de suivi). Les liens s'ouvrent dans le navigateur externe.
 
 ### Réseau et fichiers
 
@@ -278,7 +278,7 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - [x] Version Windows et Linux
 - [x] Validation sur Windows
 - [x] Configuration de build iOS (`.ipa` non signé pour SideStore / AltStore via EAS)
-- [ ] Validation complète sur iPhone (SideStore)
+- [x] Validation complète sur iPhone (SideStore)
 - [ ] Validation complète sur téléphone : pièces jointes envoyées, biométrie, cache, révocation
 - [ ] Validation de l'import des notes sur téléphone et ordinateur
 - [ ] Coefficients du semestre 2

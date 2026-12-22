@@ -1,4 +1,5 @@
 import { http } from './http';
+import { sanitizeMailHtml } from './html-mail';
 
 export const MAIL_HOST = 'https://webmail.etu.univ-grenoble-alpes.fr';
 export const MAIL_DOMAIN = 'etu.univ-grenoble-alpes.fr';
@@ -93,7 +94,12 @@ export function toSummary(m: Json, sent: boolean): MailSummary {
 
 export type Attachment = { part: string; filename: string; mimetype: string };
 export type Mail = {
-  id: string; mid: string; subject: string; date: number; from?: Address; replyTo?: Address; to: Address[]; text: string; attachments: Attachment[];
+  id: string; mid: string; subject: string; date: number; from?: Address; replyTo?: Address; to: Address[];
+  /** Texte brut de repli (toujours présent). */
+  text: string;
+  /** Version HTML assainie, vide si le mail n'a pas de partie HTML. Rendu sans JavaScript. */
+  html: string;
+  attachments: Attachment[];
 };
 
 const ENTITIES: Record<string, string> = {
@@ -156,6 +162,7 @@ export function toMail(m: Json): Mail {
     replyTo: people.find((x) => x.t === 'r'),
     to: people.filter((x) => x.t === 't' || x.t === 'c'),
     text: plain.trim() || htmlToText(html) || '(message vide)',
+    html: sanitizeMailHtml(html),
     attachments,
   };
 }

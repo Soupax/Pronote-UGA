@@ -46,7 +46,7 @@ Application personnelle étudiante pour l'IUT de Valence (UGA) : emploi du temps
    - Ne jamais exposer Node, `ipcRenderer` brut ou des requêtes arbitraires via `desktop/preload.js`.
    - Dans `desktop/lib/secrets.js`, ne jamais écrire les secrets en clair si `safeStorage` n'est pas chiffré (`basic_text` / `unknown` sous Linux).
    - Dans `desktop/lib/files.js`, conserver la liste `RISKY` (affichage dans le dossier sans exécution), le marquage `Zone.Identifier` sous Windows et les permissions privées (`0o700` / `0o600`).
-4. **Webmail** : afficher les mails en texte uniquement (ni HTML exécuté, ni script, ni image distante) ; montrer l'URL réelle des liens. Ne pas réessayer en boucle un mot de passe refusé.
+4. **Webmail** : les mails HTML sont affichés **assainis** (`sanitizeMailHtml` dans `src/lib/html-mail.ts` : scripts, cadres, formulaires et gestionnaires d'événements supprimés) et le rendu n'**exécute jamais JavaScript** — WebView `javaScriptEnabled={false}` sur mobile (`src/components/mail-body.tsx`), injection dans une div sous CSP stricte sur ordinateur (`src/components/mail-body.web.tsx`, `script-src 'self'`, `form-action 'none'`, `frame-src 'none'`). Les **images distantes se chargent automatiquement** (choix assumé : l'expéditeur peut détecter l'ouverture par pixel de suivi) ; seuls `img-src https:` et les images `data:` matricielles sont autorisés. Les liens ne s'ouvrent que dans le navigateur externe (http/https/mailto), jamais dans le rendu. Ne pas réessayer en boucle un mot de passe refusé.
 5. **Secrets et fichiers locaux** : ne jamais journaliser jetons, mots de passe ou cookies (`ZM_AUTH_TOKEN`, `moodleToken`) ; ne jamais commiter `.env*`, `*.ics` ou `desktop/web/`.
 
 ## Pièges et règles de build

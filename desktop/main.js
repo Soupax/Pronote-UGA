@@ -94,9 +94,11 @@ const TYPES = /** @type {Record<string, string>} */ ({
   '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2',
 });
 
-/** La page ne peut charger que ses propres fichiers : aucun script ni contenu venu d'ailleurs. */
+/** La page ne charge que ses propres fichiers, sauf les images distantes des mails HTML
+ *  (img-src https:, choix assumé — pixel de suivi possible, voir AGENTS.md) : aucun script
+ *  ni autre contenu venu d'ailleurs. */
 const CSP = [
-  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:",
   "font-src 'self' data:", "connect-src 'self' blob: data:", "media-src 'self' blob:", "object-src 'none'",
   "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'", "frame-src 'none'", "worker-src 'none'",
 ].join('; ');

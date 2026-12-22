@@ -180,16 +180,16 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
         </Pressable>
       </View>
 
-      {/* Bandeau bleu informatif façon Discussions Pronote */}
+      {/* Rappel de session discret : une ligne de texte atténué sous la barre du compte */}
       {expires > now && !bannerHidden ? (
         <View style={s.infoBanner}>
-          <Ionicons name="information-circle" size={20} color={C.infoText} style={{ marginTop: 1 }} />
-          <Text style={s.infoBannerText}>
+          <Ionicons name="time-outline" size={13} color={C.muted} />
+          <Text style={s.infoBannerText} numberOfLines={1}>
             Session jusqu’au {pronoteShortDate(dayKey(expires))} à {time(expires)}
             {' · '}{{ ask: 'mot de passe à retaper', lock: 'biométrie', auto: 'renouvelée automatiquement' }[mailRenewal()]}
           </Text>
-          <Pressable onPress={() => setBannerHidden(true)} accessibilityLabel="Fermer l’information" style={{ padding: 4 }}>
-            <Ionicons name="close" size={18} color={C.infoText} />
+          <Pressable onPress={() => setBannerHidden(true)} accessibilityLabel="Fermer l’information" style={{ padding: 2 }}>
+            <Ionicons name="close" size={14} color={C.muted} />
           </Pressable>
         </View>
       ) : null}
@@ -326,13 +326,12 @@ const useStyles = makeStyles((C) => ({
   logoutText: { fontSize: 12, fontWeight: '600', color: C.red },
   infoBanner: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    backgroundColor: C.infoBg,
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 5,
   },
-  infoBannerText: { flex: 1, color: C.infoText, fontSize: 13.5, lineHeight: 19 },
+  infoBannerText: { flex: 1, color: C.muted, fontSize: 12, lineHeight: 16 },
   filterBar: {
     flexDirection: 'row',
     alignItems: 'center',

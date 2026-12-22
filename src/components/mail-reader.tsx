@@ -10,6 +10,7 @@ import { readMail, trashMail } from '@/lib/mail';
 import { openAttachment } from '@/lib/open-file';
 import type { Attachment, Mail } from '@/lib/zimbra';
 import { makeStyles, useTheme } from '@/theme';
+import { MailBody } from './mail-body';
 import { Button } from './ui';
 
 /**
@@ -72,7 +73,7 @@ export function MailReader({ id, onDeleted, onRead }: { id: string; onDeleted: (
               <Text style={{ flex: 1, color: C.text }}>{a.filename}</Text>
             </Pressable>
           ))}
-          <View style={s.body}><Text style={s.text} selectable dataDetectorType="link">{mail.text}</Text></View>
+          <MailBody html={mail.html} text={mail.text} />
           <Button label="Répondre" onPress={() => router.push({ pathname: '/mail/ecrire', params: { reply: id } })} />
           <Button kind="danger" label="Mettre à la corbeille" onPress={trash} />
         </>
@@ -87,6 +88,4 @@ const useStyles = makeStyles((C) => ({
   from: { fontSize: 14, fontWeight: '600', color: C.text },
   small: { fontSize: 13, color: C.muted },
   file: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 12, backgroundColor: C.card, borderRadius: 8, borderWidth: 1, borderColor: C.line },
-  body: { backgroundColor: C.card, borderRadius: 10, padding: 14 },
-  text: { fontSize: 15, lineHeight: 22, color: C.text },
 }));
