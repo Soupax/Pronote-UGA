@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { usePathname } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -255,7 +255,7 @@ export function PronoteDrawerProvider({ children }: { children: ReactNode }) {
                 </ScrollView>
               </View>
 
-              {/* Rail vertical clair à droite : menu, webmail, paramètres (roue crantée), actualiser */}
+              {/* Rail vertical clair à droite : menu, webmail, paramètres (roue crantée), licence (balance), actualiser */}
               <View style={[s.rail, { width: railWidth, paddingBottom: insets.bottom + 18 }]}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Fermer le menu" onPress={closeDrawer} style={s.railBtn}>
                   <View style={s.bars}>
@@ -273,6 +273,10 @@ export function PronoteDrawerProvider({ children }: { children: ReactNode }) {
 
                 <Pressable accessibilityRole="button" accessibilityLabel="Réglages" onPress={() => go('/reglages')} style={s.railBtn}>
                   <Ionicons name="settings-outline" size={24} color={C.drawerRailIcon} />
+                </Pressable>
+
+                <Pressable accessibilityRole="button" accessibilityLabel="Licence" onPress={() => go('/licence')} style={s.railBtn}>
+                  <MaterialCommunityIcons name="scale-balance" size={24} color={C.drawerRailIcon} />
                 </Pressable>
 
                 <View style={{ flex: 1 }} />

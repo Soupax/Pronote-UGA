@@ -4,7 +4,7 @@ Application personnelle pour suivre ses études à l'IUT de Valence (Université
 
 > **Projet étudiant, personnel et non officiel.** Il n'est ni affilié à l'Université Grenoble Alpes, à l'IUT de Valence ou à Moodle, ni à Index Éducation, éditeur de Pronote. Le logo de l'IUT de Valence y figure pour un usage privé et reste la propriété de l'université ; aucun logo de Pronote n'est utilisé. Le nom, le design et les logos sont à revoir avant toute diffusion publique.
 
-> **Développé avec Antigravity (Gemini Néon)**, à partir des besoins, des choix et des essais d'Alex SOUPA.
+> **Développé avec Mistral Vibe (Mistral 5 Flash)**, à partir des besoins, des choix et des essais d'Alex SOUPA.
 
 ## Fonctionnalités
 
@@ -282,3 +282,7 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - [ ] Validation complète sur téléphone : pièces jointes envoyées, biométrie, cache, révocation
 - [ ] Validation de l'import des notes sur téléphone et ordinateur
 - [ ] Coefficients du semestre 2
+
+## Licence
+
+Le code est publié sous licence [MIT](LICENSE). Conception et développement : **Alex SOUPA**, avec **Mistral Vibe (Mistral 5 Flash)**. L'écran « Licence » de l'app (icône balance, sous la roue crantée du tiroir) rappelle ces mentions.

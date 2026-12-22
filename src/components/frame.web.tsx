@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -83,6 +83,11 @@ function Sidebar() {
           <Text style={[s.label, { color: C.muted, fontSize: 13 }]} numberOfLines={1}>{syncing ? 'Actualisation…' : synced}</Text>
         </PressableScale>
         {item(SETTINGS)}
+        <PressableScale accessibilityRole="link" accessibilityState={{ selected: path === '/licence' }} accessibilityLabel="Licence"
+          onPress={() => { if (path !== '/licence') navigateTo('/licence'); }} style={[s.item, path === '/licence' && s.itemOn]}>
+          <MaterialCommunityIcons name="scale-balance" size={19} color={path === '/licence' ? C.green : C.muted} />
+          <Text style={[s.label, path === '/licence' && s.labelOn]} numberOfLines={1}>Licence</Text>
+        </PressableScale>
       </View>
     </View>
   );

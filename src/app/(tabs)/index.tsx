@@ -280,7 +280,7 @@ export default function Home() {
       ) : null}
       <Text style={s.footerBrand}>PRONOTE UGA</Text>
       <Text style={s.footerBrandSub}>IUT DE VALENCE · PROJET ÉTUDIANT NON OFFICIEL</Text>
-      <Text style={s.footerSign}>Alex SOUPA · Gemini Neon</Text>
+      <Text style={s.footerSign}>Alex SOUPA · Mistral 5 Flash</Text>
     </View>
   );
 
