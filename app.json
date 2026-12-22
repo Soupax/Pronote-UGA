@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pronote UGA",
     "slug": "pronote-uga",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pronoteuga",
@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/images/icon.png",
       "bundleIdentifier": "fr.perso.pronoteuga",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "supportsTablet": true,
       "infoPlist": {
         "NSFaceIDUsageDescription": "Déverrouiller l’accès sécurisé au webmail UGA",
@@ -29,7 +29,7 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 7
+      "versionCode": 8
     },
     "web": {
       "output": "single",

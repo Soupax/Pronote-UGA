@@ -74,6 +74,7 @@ const ALL = Object.values(HOSTS);
 
 const MAX_BODY = 25 * 1024 * 1024;
 const MAX_UPLOAD = 30 * 1024 * 1024;
+const MAX_DOWNLOAD = 100 * 1024 * 1024;
 
 /**
  * Requête de l'app (EDT, Moodle, webmail) : texte seulement.
@@ -91,6 +92,37 @@ function http(req) {
     async (r) => ({ status: r.status, body: await r.text() }));
 }
 
+/**
+ * Lit une réponse en bornant la mémoire : taille annoncée, puis flux lu par morceaux.
+ * @param {Response} r
+ * @param {number} max octets maximum
+ * @returns {Promise<Buffer>}
+ */
+async function readCapped(r, max) {
+  const announced = Number(r.headers.get('content-length') ?? 0);
+  if (announced > max) throw new Error('fichier trop volumineux');
+  if (!r.body) return Buffer.alloc(0);
+  const reader = r.body.getReader();
+  /** @type {Buffer[]} */
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      total += chunk.value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => {});
+        throw new Error('fichier trop volumineux');
+      }
+      chunks.push(Buffer.from(chunk.value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
 /** Fichiers Moodle (jeton dans l'adresse) et pièces jointes (session du webmail). */
 function download(/** @type {{ folder: string, url: string, headers?: Record<string, string> }} */ req) {
   if (!req || typeof req !== 'object') throw new Error('requête invalide');
@@ -99,7 +131,7 @@ function download(/** @type {{ folder: string, url: string, headers?: Record<str
   const headers = moodle ? {} : mailCookie(req.headers);
   return request(req.url, { headers }, [host], async (r) => {
     if (!r.ok) throw new Error(`erreur ${r.status}`);
-    return Buffer.from(await r.arrayBuffer());
+    return readCapped(r, MAX_DOWNLOAD);
   });
 }
 

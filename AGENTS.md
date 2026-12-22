@@ -1,4 +1,4 @@
-# Pronote UGA — Règles du projet (Antigravity)
+# Pronote UGA — Règles du projet
 
 Application personnelle étudiante pour l'IUT de Valence (UGA) : emploi du temps ADE, devoirs, notes (manuelles + import intranet), cours Moodle et webmail Zimbra. Aucun serveur intermédiaire : l'app parle directement aux services de l'université.
 
@@ -77,6 +77,6 @@ Application personnelle étudiante pour l'IUT de Valence (UGA) : emploi du temps
   - `verify-pronote` : procédure complète de vérification avant livraison.
   - `dual-platform-feature` : guide pour les évolutions Android + Electron / pont IPC.
   - `release-pronote` : checklist de montée de version, build desktop et publication GitLab.
-- **Sous-agents** (`.agents/plugins/pronote-uga/agents/`) :
+- **Sous-agents** (`.vibe/agents/*.toml`, configs Vibe ; sources Antigravity d'origine conservées dans `.agents/plugins/pronote-uga/agents/`) :
   - `pronote-security-auditor` : audit lecture seule des frontières de sécurité (Electron, CAS, réseau, stockage, webmail).
   - `pronote-platform-verifier` : vérification de parité natif/web et exécution des contrôles techniques.

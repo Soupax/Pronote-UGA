@@ -264,7 +264,7 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - Les versions Windows et Linux ne sont pas signées, et ne se mettent pas à jour seules ; la version iOS nécessite un outil de sideloading (SideStore / AltStore / Sideloadly).
 - Expo Go est un environnement de développement : préférer l'APK (Android) ou l'IPA (iOS) pour l'usage courant.
 - L'app utilise le service prévu pour l'application Moodle officielle. L'université peut en modifier ou en bloquer l'accès, et il revient à chacun de vérifier sa charte informatique.
-- Le code n'a pas fait l'objet d'un audit de sécurité indépendant.
+- Le code a fait l'objet de reviews de sécurité internes (revue de code assistée), pas d'audit de sécurité indépendant.
 
 ## État du projet
 

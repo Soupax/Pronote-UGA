@@ -51,3 +51,6 @@ desktop/web/
 
 # Captures et vidéos de maquettes locales
 maquette/
+
+# Rapports d'outils d'audit locaux (Sunfire Review)
+.sunfire/
