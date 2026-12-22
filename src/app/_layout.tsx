@@ -1,9 +1,10 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect } from 'react';
-import { Appearance, Platform } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Appearance, Platform, View } from 'react-native';
 
+import { BootAnimation } from '@/components/boot-animation';
 import { Frame } from '@/components/frame';
 import { StoreProvider, useStore } from '@/store';
 import { useTheme } from '@/theme';
@@ -42,10 +43,14 @@ function Screens() {
 }
 
 export default function RootLayout() {
+  const [booted, setBooted] = useState(false);
   return (
     <StoreProvider>
       <StatusBar style="light" />
-      <Screens />
+      <View style={{ flex: 1 }}>
+        <Screens />
+        {booted ? null : <BootAnimation onDone={() => setBooted(true)} />}
+      </View>
     </StoreProvider>
   );
 }

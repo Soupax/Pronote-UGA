@@ -105,6 +105,13 @@ const DARK: Palette = {
   dateBoxBorder: '#6A7073',
 };
 
+/** Couleurs de l'écran de démarrage animé : vert de la marque (comme le splash natif) et jaune citron des rayons. */
+export const BOOT = {
+  bg: '#141414',
+  splash: '#009982',
+  ray: '#FFF35C',
+} as const;
+
 /** Thème choisi dans les réglages ; « auto » suit celui du système. */
 export function useDark(): boolean {
   const { theme } = useStore().settings;

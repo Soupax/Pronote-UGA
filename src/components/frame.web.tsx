@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey, pronoteDay, time } from '@/lib/dates';
 import { desktop } from '@/lib/desktop';
@@ -11,7 +11,7 @@ import { useStore } from '@/store';
 import { makeStyles, useDark, useTheme } from '@/theme';
 import { Avatar } from './avatar';
 import { PronoteDrawerProvider } from './pronote-drawer';
-import type { IconName } from './ui';
+import { PressableScale, type IconName } from './ui';
 
 type Link = { href: string; label: string; icon: IconName; on: (path: string) => boolean };
 
@@ -55,11 +55,11 @@ function Sidebar() {
   const item = (l: Link) => {
     const on = l.on(path);
     return (
-      <Pressable key={l.href} accessibilityRole="link" accessibilityState={{ selected: on }} accessibilityLabel={l.label}
+      <PressableScale key={l.href} accessibilityRole="link" accessibilityState={{ selected: on }} accessibilityLabel={l.label}
         onPress={() => { if (!on || l.href !== path) navigateTo(l.href); }} style={[s.item, on && s.itemOn]}>
         <Ionicons name={(on ? l.icon : `${l.icon}-outline`) as IconName} size={19} color={on ? C.green : C.muted} />
         <Text style={[s.label, on && s.labelOn]} numberOfLines={1}>{l.label}</Text>
-      </Pressable>
+      </PressableScale>
     );
   };
   const synced = syncedAt
@@ -78,10 +78,10 @@ function Sidebar() {
       <View style={{ gap: 2, paddingHorizontal: 8 }}>{LINKS.map(item)}</View>
       <View style={{ flex: 1 }} />
       <View style={{ gap: 2, paddingHorizontal: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Actualiser les données" onPress={() => void refresh()} disabled={syncing} style={s.item}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Actualiser les données" onPress={() => void refresh()} disabled={syncing} style={s.item}>
           {syncing ? <ActivityIndicator size="small" color={C.green} /> : <Ionicons name="refresh" size={19} color={C.muted} />}
           <Text style={[s.label, { color: C.muted, fontSize: 13 }]} numberOfLines={1}>{syncing ? 'Actualisation…' : synced}</Text>
-        </Pressable>
+        </PressableScale>
         {item(SETTINGS)}
       </View>
     </View>

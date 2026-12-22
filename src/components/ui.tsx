@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, usePathname } from 'expo-router';
-import { type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { type ComponentProps, type ReactNode, useRef } from 'react';
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { pronoteTime } from '@/lib/dates';
@@ -33,11 +33,39 @@ const SUNBURST: { left: number; top: number; w: number; h: number; rot: string }
   { left: 76, top: 76, w: 9, h: 2.2, rot: '22deg' },
 ];
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+type PressableScaleProps = Omit<ComponentProps<typeof Pressable>, 'style'> & { style?: StyleProp<ViewStyle> };
+
+/**
+ * Effet de clic partagé : le bouton rétrécit légèrement sous le doigt (ou le curseur)
+ * puis rebondit avec un ressort, pour confirmer la pression — téléphone et ordinateur.
+ */
+export function PressableScale({ style, onPressIn, onPressOut, ...rest }: PressableScaleProps) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const animate = (toValue: number) =>
+    Animated.spring(scale, { toValue, useNativeDriver: Platform.OS !== 'web', speed: 40, bounciness: 6 }).start();
+  return (
+    <AnimatedPressable
+      {...rest}
+      onPressIn={(e) => {
+        animate(0.93);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        animate(1);
+        onPressOut?.(e);
+      }}
+      style={[style, { transform: [{ scale }] }]}
+    />
+  );
+}
+
 /** Bouton menu 3 barres décroissantes alignées à droite façon Pronote, avec pastille jaune optionnelle. */
 function PronoteMenuBtn({ badge, onPress }: { badge: number; onPress: () => void }) {
   const s = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Ouvrir le menu" onPress={onPress} style={s.iconBtn}>
+    <PressableScale accessibilityRole="button" accessibilityLabel="Ouvrir le menu" onPress={onPress} style={s.iconBtn}>
       <View style={s.menuBars}>
         <View style={[s.menuBar, { width: 22 }]} />
         <View style={[s.menuBar, { width: 16 }]} />
@@ -48,7 +76,7 @@ function PronoteMenuBtn({ badge, onPress }: { badge: number; onPress: () => void
           <Text style={s.menuBadgeText}>{badge > 9 ? '9+' : badge}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -98,7 +126,7 @@ export function Header({ title, subtitle, left, right, hideNav, underTabBar, onH
           {left ? (
             <View style={s.headerLeftCompact}>{left}</View>
           ) : showMobileProfile ? (
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel="Profil et réglages"
               onPress={() => router.push('/reglages')}
@@ -107,7 +135,7 @@ export function Header({ title, subtitle, left, right, hideNav, underTabBar, onH
                 <Avatar size={46} borderWidth={1.5} />
               </View>
               <Text style={s.studentNameTop} numberOfLines={1}>{studentLabel}</Text>
-            </Pressable>
+            </PressableScale>
           ) : (
             <View style={{ flex: 1 }} />
           )}
@@ -150,9 +178,9 @@ export function IconBtn({ name, label, onPress, color = '#fff' }: {
 }) {
   const s = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconBtn}>
+    <PressableScale accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.iconBtn}>
       <Ionicons name={name} size={22} color={color} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -196,10 +224,10 @@ export function PronoteWidget({ title, onMore, watermark, children }: {
       ) : null}
       {onMore ? (
         <View style={s.widgetTopBar}>
-          <Pressable accessibilityRole="button" onPress={onMore} style={s.morePill}>
+          <PressableScale accessibilityRole="button" onPress={onMore} style={s.morePill}>
             <Text style={s.moreText}>Tout voir</Text>
             <Ionicons name="arrow-up" size={13} color={C.text} style={{ transform: [{ rotate: '45deg' }] }} />
-          </Pressable>
+          </PressableScale>
         </View>
       ) : null}
       {title ? <Text style={s.widgetTitle}>{title}</Text> : null}
@@ -218,7 +246,7 @@ export function PronoteTabs<T extends string>({ options, value, onChange }: {
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable
+          <PressableScale
             key={o.value}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
@@ -226,7 +254,7 @@ export function PronoteTabs<T extends string>({ options, value, onChange }: {
             style={[s.tabItem, on && s.tabItemOn]}>
             <Text style={[s.tabLabel, on && s.tabLabelOn]} numberOfLines={1}>{o.label}</Text>
             {on ? <View style={s.tabIndicator} /> : null}
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>
@@ -242,27 +270,27 @@ export function PronoteSelector({ label, onPrev, onNext, onPress, dropdown, comp
   return (
     <View style={[s.selector, compact && s.selectorCompact]}>
       {onPrev ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Précédent" onPress={onPrev} style={s.selChevron}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Précédent" onPress={onPrev} style={s.selChevron}>
           <Ionicons name="chevron-back" size={19} color={C.text} />
-        </Pressable>
+        </PressableScale>
       ) : dropdown ? <View style={{ width: 32 }} /> : null}
 
-      <Pressable
+      <PressableScale
         accessibilityRole={onPress ? 'button' : undefined}
         disabled={!onPress}
         onPress={onPress}
         style={s.selCenter}>
         <Text style={s.selText} numberOfLines={1}>{label}</Text>
-      </Pressable>
+      </PressableScale>
 
       {onNext ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Suivant" onPress={onNext} style={s.selChevron}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Suivant" onPress={onNext} style={s.selChevron}>
           <Ionicons name="chevron-forward" size={19} color={C.text} />
-        </Pressable>
+        </PressableScale>
       ) : dropdown ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.selChevron}>
+        <PressableScale accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.selChevron}>
           <Ionicons name="chevron-down" size={18} color={C.muted} />
-        </Pressable>
+        </PressableScale>
       ) : null}
     </View>
   );
@@ -272,9 +300,9 @@ export function PronoteSelector({ label, onPrev, onNext, onPress, dropdown, comp
 export function Fab({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const s = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.fab}>
+    <PressableScale accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.fab}>
       <Ionicons name={icon} size={26} color="#FFFFFF" />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -410,12 +438,12 @@ export function HomeworkRow({ item, onToggle, onPress, actionLabel }: {
 
       <View style={s.hwFooter}>
         {onPress && actionLabel ? (
-          <Pressable accessibilityRole="button" onPress={onPress} style={s.hwActionPill}>
+          <PressableScale accessibilityRole="button" onPress={onPress} style={s.hwActionPill}>
             <Text style={s.hwActionText}>{actionLabel}</Text>
-          </Pressable>
+          </PressableScale>
         ) : <View />}
 
-        <Pressable
+        <PressableScale
           onPress={onToggle}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: item.done }}
@@ -425,7 +453,7 @@ export function HomeworkRow({ item, onToggle, onPress, actionLabel }: {
             {item.done ? <Ionicons name="checkmark" size={14} color={C.chipOnText} /> : null}
           </View>
           <Text style={s.doneLabel}>J’ai terminé</Text>
-        </Pressable>
+        </PressableScale>
       </View>
     </View>
   );
@@ -448,9 +476,9 @@ export function Button({ label, onPress, kind = 'main' }: {
   const s = useStyles();
   const C = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[s.btn, kind === 'danger' && s.btnDanger, kind === 'plain' && s.btnPlain]}>
+    <PressableScale accessibilityRole="button" onPress={onPress} style={[s.btn, kind === 'danger' && s.btnDanger, kind === 'plain' && s.btnPlain]}>
       <Text style={[s.btnText, kind === 'danger' && { color: C.red }, kind === 'plain' && { color: C.green }]}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -461,14 +489,14 @@ export function Segments<T extends string | number>({ options, value, onChange }
   return (
     <View style={s.segs}>
       {options.map((o) => (
-        <Pressable
+        <PressableScale
           key={o.value}
           accessibilityRole="tab"
           accessibilityState={{ selected: o.value === value }}
           onPress={() => onChange(o.value)}
           style={[s.seg, o.value === value && s.segOn]}>
           <Text style={[s.segText, o.value === value && { color: '#fff' }]}>{o.label}</Text>
-        </Pressable>
+        </PressableScale>
       ))}
     </View>
   );
