@@ -14,7 +14,6 @@ import { desktop, thisDevice, type DesktopSettings } from '@/lib/desktop';
 import { adeId as parseId } from '@/lib/ical';
 import { canNotifyMail, mailNotifyOn, setMailNotify } from '@/lib/mail-watch';
 import { isRevoked, TOKENS_PAGE } from '@/lib/moodle';
-import { syncReminders } from '@/lib/notifications';
 import { onResume } from '@/lib/resume';
 import type { Theme } from '@/lib/types';
 import { useStore } from '@/store';
@@ -73,7 +72,7 @@ function MoodleCard() {
       [
         { text: 'Annuler', style: 'cancel' },
         { text: 'Révoquer', onPress: () => void openPage() },
-        { text: 'Déconnecter', style: 'destructive', onPress: disconnectMoodle },
+        { text: 'Déconnecter Moodle', style: 'destructive', onPress: disconnectMoodle },
       ],
     );
 
@@ -86,8 +85,8 @@ function MoodleCard() {
         </View>
         {status ? <Text style={{ color: C.muted }}>{status}</Text> : null}
         {moodleToken
-          ? <Button kind="danger" label="Se déconnecter" onPress={logout} />
-          : <Button kind="plain" label="Se connecter" onPress={() => router.push('/moodle')} />}
+          ? <Button kind="danger" label="Se déconnecter de Moodle" onPress={logout} />
+          : <Button kind="plain" label="Se connecter à Moodle" onPress={() => router.push('/moodle')} />}
       </View>
     </Card>
   );
@@ -95,13 +94,15 @@ function MoodleCard() {
 
 export default function SettingsScreen() {
   const C = useTheme();
-  const { settings, adeId, avatar, homework, set, connectAde } = useStore();
+  const { settings, adeId, avatar, set, setReminders, reminderError, connectAde, prepareIntranet, disconnectAll } = useStore();
   const goBack = useGoBack();
   const [name, setName] = useState(settings.name);
   const [lastName, setLastName] = useState(settings.lastName);
   const [group, setGroup] = useState(settings.group);
   const [ade, setAde] = useState(adeId);
   const [busy, setBusy] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
   const [error, setError] = useState('');
   const [cleared, setCleared] = useState(false);
 
@@ -138,13 +139,18 @@ export default function SettingsScreen() {
   };
 
   const toggle = async (on: boolean) => {
+    if (reminderBusy) return;
     setError('');
-    if (on && !(await syncReminders(homework, true))) {
-      setError("Rappels indisponibles : autorise les notifications pour l'app, puis réessaie.");
-      return;
+    setReminderBusy(true);
+    try {
+      const why = await setReminders(on);
+      setError(why);
+      if (on && !why) keepRunning();
+    } catch {
+      setError('Impossible de modifier les rappels sur cet appareil.');
+    } finally {
+      setReminderBusy(false);
     }
-    set('settings', (p) => ({ ...p, reminders: on }));
-    if (on) keepRunning();
   };
 
   const changeAvatar = async () => {
@@ -160,6 +166,18 @@ export default function SettingsScreen() {
   const clearAvatar = () => {
     deleteAvatar();
     set('avatar', () => '');
+  };
+
+  const retrieveAde = () => {
+    const trimmedName = name.trim(), trimmedLastName = lastName.trim();
+    if (!trimmedName || !trimmedLastName) return setError('Entre ton prénom et ton nom.');
+    setError('');
+    try {
+      prepareIntranet({ thenMoodle: false, name: trimmedName, lastName: trimmedLastName });
+      router.push({ pathname: '/intranet', params: { setup: '1' } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Connexion impossible.');
+    }
   };
 
   const submit = async () => {
@@ -182,14 +200,67 @@ export default function SettingsScreen() {
     }
   };
 
+  const logoutAll = () => {
+    if (logoutBusy) return;
+    alert(
+      'Se déconnecter de tous les services ?',
+      'L’emploi du temps et ses cours seront retirés, et Moodle, l’intranet et le webmail seront déconnectés de l’app. Tes notes, devoirs personnels, pense-bête, photo et réglages seront conservés. La clé Moodle n’est pas révoquée sur le serveur.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Tout déconnecter',
+          style: 'destructive',
+          onPress: () => {
+            setLogoutBusy(true);
+            setError('');
+            void disconnectAll().then((warnings) => {
+              if (warnings.length)
+                alert('Déconnexion effectuée avec une réserve', `Les accès locaux ont été retirés de ${thisDevice}, mais ${warnings.join(' et ')}.`);
+            });
+          },
+        },
+      ],
+    );
+  };
+
   return (
-    <FormScreen title="Réglages" error={error}>
+    <FormScreen title="Réglages" error={error || reminderError}>
       <Card title="Apparence" icon="contrast-outline">
         <View style={inner}>
           <Segments<Theme> value={settings.theme} onChange={(theme) => set('settings', (p) => ({ ...p, theme }))}
             options={THEMES} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Pense-bête sur l’accueil</Text>
+              <Text style={{ color: C.muted, fontSize: 13 }}>Le masquer conserve son contenu.</Text>
+            </View>
+            <Toggle
+              label="Afficher le pense-bête"
+              value={settings.showMemo}
+              onChange={(showMemo) => set('settings', (p) => ({ ...p, showMemo }))}
+            />
+          </View>
         </View>
       </Card>
+      {Platform.OS !== 'web' || desktop ? (
+        <Card title="Notifications" icon="notifications-outline">
+          <View style={[inner, { flexDirection: 'row', alignItems: 'center' }]}>
+            <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>Devoirs non faits, la veille à 18 h</Text>
+            <Toggle label="Rappels" value={settings.reminders} onChange={toggle} disabled={reminderBusy} />
+          </View>
+          <View style={[inner, { flexDirection: 'row', alignItems: 'center', paddingTop: 0 }]}>
+            <View style={{ flex: 1, gap: 3, opacity: mail.able ? 1 : 0.5 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Nouveaux mails</Text>
+              <Text style={{ color: C.muted, fontSize: 13 }}>
+                {!mail.able ? 'Connecte-toi au webmail avec « Rester connecté »'
+                  : desktop ? 'Vérifiés toutes les 15 minutes, tant que l’app est ouverte'
+                  : 'Vérifiés toutes les 15 minutes environ, selon Android'}
+              </Text>
+            </View>
+            <Toggle label="Nouveaux mails" disabled={!mail.able} value={mail.able && mail.on} onChange={toggleMail} />
+          </View>
+        </Card>
+      ) : null}
       <Card title="Profil" icon="person-outline">
         <View style={inner}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -203,26 +274,35 @@ export default function SettingsScreen() {
           <Field label="Nom" value={lastName} onChangeText={setLastName} autoCapitalize="words" />
           <Field label="Formation et groupe" value={group} onChangeText={setGroup} />
           <Field label="Identifiant de l’emploi du temps" value={ade} onChangeText={setAde} autoCapitalize="none" autoCorrect={false} />
+          <Button kind="plain" label="Retrouver l’emploi du temps via l’intranet" onPress={retrieveAde} />
           <Button label={busy ? 'Vérification…' : 'Enregistrer'} onPress={submit} />
         </View>
       </Card>
       <MoodleCard />
+      <Card title="Déconnexion générale" icon="log-out-outline">
+        <View style={inner}>
+          <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>
+            Retire l’emploi du temps et déconnecte Moodle, l’intranet et le webmail. Les données personnelles sont conservées.
+          </Text>
+          <Button
+            kind="danger"
+            label={logoutBusy ? 'Déconnexion…' : 'Se déconnecter de tous les services'}
+            onPress={logoutAll}
+          />
+        </View>
+      </Card>
       {Platform.OS !== 'web' || desktop ? (
-        <Card title="Notifications" icon="notifications-outline">
-          <View style={[inner, { flexDirection: 'row', alignItems: 'center' }]}>
-            <Text style={{ flex: 1, color: C.text, fontSize: 15 }}>Devoirs non faits, la veille à 18 h</Text>
-            <Toggle label="Rappels" value={settings.reminders} onChange={toggle} />
-          </View>
-          <View style={[inner, { flexDirection: 'row', alignItems: 'center', paddingTop: 0 }]}>
-            <View style={{ flex: 1, gap: 3, opacity: mail.able ? 1 : 0.5 }}>
-              <Text style={{ color: C.text, fontSize: 15 }}>Nouveaux mails</Text>
-              <Text style={{ color: C.muted, fontSize: 13 }}>
-                {!mail.able ? 'Connecte-toi au webmail avec « Rester connecté »'
-                  : desktop ? 'Vérifiés toutes les 15 minutes, tant que l’app est ouverte'
-                  : 'Vérifiés toutes les 15 minutes environ, selon Android'}
-              </Text>
-            </View>
-            <Toggle label="Nouveaux mails" disabled={!mail.able} value={mail.able && mail.on} onChange={toggleMail} />
+        <Card title="Fichiers temporaires" icon="trash-outline">
+          <View style={inner}>
+            <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19 }}>
+              Supprime les pièces jointes téléchargées depuis Moodle ou les mails, et les fichiers en cours d’envoi.
+              Tes devoirs, notes, cours, pense-bête, réglages et connexions sont conservés.
+            </Text>
+            <Button
+              kind="plain"
+              label={cleared ? 'Fichiers temporaires effacés' : 'Nettoyer les fichiers temporaires'}
+              onPress={() => { purgeCache(); setCleared(true); }}
+            />
           </View>
         </Card>
       ) : null}
@@ -258,16 +338,6 @@ export default function SettingsScreen() {
           </View>
         </Card>
       ) : null}
-      <Card title="Stockage" icon="folder-outline">
-        <View style={inner}>
-          <Text style={{ color: C.muted, fontSize: 13 }}>
-            {!desktop ? 'Désinstaller l’app efface les devoirs, les notes et l’historique des cours.'
-              : desktop.platform === 'win32' ? 'Désinstaller l’app efface les devoirs, les notes, l’historique des cours et les connexions.'
-              : 'Les devoirs, les notes et l’historique des cours sont dans ~/.config/Pronote UGA ; supprimer l’AppImage ne les efface pas.'}
-          </Text>
-          <Button kind="plain" label={cleared ? 'Fichiers temporaires effacés' : 'Effacer les fichiers temporaires'} onPress={() => { purgeCache(); setCleared(true); }} />
-        </View>
-      </Card>
     </FormScreen>
   );
 }

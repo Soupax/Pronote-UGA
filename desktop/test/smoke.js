@@ -41,7 +41,7 @@ function check(name, ok, detail = '') {
     w.webContents.send = (channel, ...a) => { g.__sent.push([channel, ...a]); send(channel, ...a); };
     w.setSize(1280, 800);
   });
-  await page.waitForFunction(() => document.body.innerText.includes('Identifiant de l’emploi du temps'), null, { timeout: 15000 });
+  await page.waitForFunction(() => document.body.innerText.includes('Utiliser l’intranet'), null, { timeout: 15000 });
 
   // Page isolée : ni Node, ni eval, ni script ou connexion externes.
   const iso = await page.evaluate(() => ({
@@ -64,6 +64,25 @@ function check(name, ok, detail = '') {
     setTimeout(() => resolve(!blocked), 400);
   }));
   check('CSP : images distantes des mails autorisées', imgCsp);
+  // http base64 (images inline des mails) : le drapeau ne doit jamais élargir les hôtes autorisés.
+  const b64 = await page.evaluate(async () => {
+    try { await window.pronote.fetch({ url: 'https://example.com/x.png', base64: true }); return 'accepté'; }
+    catch { return 'refusé'; }
+  });
+  check('http base64 : hôte hors liste refusé', b64 === 'refusé');
+  const b64Cookie = await page.evaluate(async () => {
+    const tries = ['https://intranet.iut-valence.fr/x.png', 'https://cours.univ-grenoble-alpes.fr/x.png']
+      .map((url) => window.pronote.fetch({ url, base64: true, headers: { Cookie: 'ZM_AUTH_TOKEN=test' } }));
+    return (await Promise.allSettled(tries)).map((r) => ({
+      status: r.status,
+      message: r.status === 'rejected' ? String(r.reason?.message ?? r.reason ?? '') : '',
+    }));
+  });
+  check(
+    'base64 : cookie Zimbra refusé avant réseau vers intranet/Moodle',
+    b64Cookie.every((r) => r.status === 'rejected' && r.message.includes('adresse non autorisée')),
+    JSON.stringify(b64Cookie),
+  );
   check('connexion directe bloquée', await page.evaluate(() => fetch('https://example.com/').then(() => false, () => true)));
 
   // Requêtes par Electron : seulement les serveurs de l'IUT et de l'UGA, en https.
@@ -125,6 +144,34 @@ function check(name, ok, detail = '') {
   await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(420, 700));
   await page.waitForTimeout(800);
   check('fenêtre étroite', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+
+  // Routes : intranet reste accessible dans les deux états, sans devenir la route initiale.
+  // Les handlers CAS et réseau sont simulés : ce scénario ne contacte aucun serveur.
+  await main(({ BrowserWindow, ipcMain }) => {
+    BrowserWindow.getAllWindows()[0].setSize(1280, 800);
+    ipcMain.removeAllListeners('intranet-cancel');
+    for (const channel of ['intranet-login', 'intranet-logout', 'http']) ipcMain.removeHandler(channel);
+    ipcMain.handle('intranet-login', () => ({ value: false }));
+    ipcMain.handle('intranet-logout', () => ({ value: undefined }));
+    ipcMain.handle('http', () => ({ error: 'réseau désactivé pour le test' }));
+  });
+  await page.goto('app://pronote/intranet');
+  await page.waitForFunction(() => document.body.innerText.includes('Notes de l’intranet'), null, { timeout: 15000 });
+  check('route intranet accessible sans profil configuré', page.url().startsWith('app://pronote/intranet'), page.url());
+
+  await page.goto('app://pronote/');
+  await page.waitForFunction(() => document.body.innerText.includes('Utiliser l’intranet'), null, { timeout: 15000 });
+  await page.evaluate(() => {
+    localStorage.setItem('adeId', JSON.stringify('73758'));
+    localStorage.setItem('settings', JSON.stringify({ name: 'Test', lastName: 'Utilisateur' }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.body.innerText.includes('Page d’accueil'), null, { timeout: 15000 });
+  check('route initiale avec profil configuré', page.url() === 'app://pronote/', page.url());
+
+  await page.goto('app://pronote/intranet');
+  await page.waitForFunction(() => document.body.innerText.includes('Notes de l’intranet'), null, { timeout: 15000 });
+  check('route intranet accessible avec profil configuré', page.url().startsWith('app://pronote/intranet'), page.url());
 
   check('aucune erreur dans la page', errors.length === 0, errors.join(' | '));
   await app.close();

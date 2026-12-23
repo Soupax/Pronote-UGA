@@ -21,10 +21,10 @@ function Screens() {
   return (
     <Frame ready={ready}>
       <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: C.bg } }}>
-        <Stack.Protected guard={!ready}>
+        <Stack.Protected guard={!ready} redirectTo="/">
           <Stack.Screen name="bienvenue" />
         </Stack.Protected>
-        <Stack.Protected guard={ready}>
+        <Stack.Protected guard={ready} redirectTo="/bienvenue">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="devoir" />
           <Stack.Screen name="note" />
@@ -32,12 +32,13 @@ function Screens() {
           <Stack.Screen name="reglages" />
           <Stack.Screen name="licence" />
           <Stack.Screen name="moodle" />
-          <Stack.Screen name="intranet" />
           <Stack.Screen name="cours/[id]" />
           <Stack.Screen name="mail/index" />
           <Stack.Screen name="mail/[id]" />
           <Stack.Screen name="mail/ecrire" />
         </Stack.Protected>
+        {/* Unique et accessible avant/après configuration, sans dupliquer le nom dans les gardes. */}
+        <Stack.Screen name="intranet" />
       </Stack>
     </Frame>
   );

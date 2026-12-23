@@ -1,19 +1,18 @@
 import { Networking } from 'react-native';
 
-import { CAS_HOST, CAS_LOGOUT, hostOf, IntranetSessionError, NOTES_URL } from './intranet';
+import { CAS_LOGOUT, HOME_URL, hostOf, NOTES_URL, validateIntranetPageUrl } from './intranet';
 
 // Téléphone : la session de l'intranet est celle ouverte dans la page de connexion (cookies du système).
 // Seules ces requêtes envoient des cookies : Moodle et le webmail les refusent (credentials: 'omit').
 
 export { hostOf };
 
-/** HTML de la page des notes. */
-export async function fetchNotesPage(): Promise<string> {
+async function fetchPage(url: string): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const r = await fetch(NOTES_URL, { credentials: 'include', signal: ctrl.signal, headers: { Accept: 'text/html' } });
-    if (hostOf(r.url) === CAS_HOST) throw new IntranetSessionError();
+    const r = await fetch(url, { credentials: 'include', signal: ctrl.signal, headers: { Accept: 'text/html' } });
+    validateIntranetPageUrl(r.url);
     if (!r.ok) throw new Error(`erreur ${r.status} de l’intranet`);
     return await r.text();
   } catch (e) {
@@ -22,6 +21,16 @@ export async function fetchNotesPage(): Promise<string> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** HTML de l'accueil, qui porte le lien EDT après connexion. */
+export function fetchHomePage(): Promise<string> {
+  return fetchPage(HOME_URL);
+}
+
+/** HTML de la page des notes. */
+export function fetchNotesPage(): Promise<string> {
+  return fetchPage(NOTES_URL);
 }
 
 /** Ferme la session de l'université, puis efface les cookies. */

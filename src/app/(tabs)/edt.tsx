@@ -17,7 +17,7 @@ export default function Timetable() {
   const s = useStyles();
   const C = useTheme();
   const wide = useWide(); // ordinateur : la semaine entière
-  const { lessons, today, now, syncing, syncError, refresh } = useStore();
+  const { lessons, today, now, syncing, syncErrors, refresh } = useStore();
   const [picked, setDay] = useState<string | null>(null); // null : aujourd'hui, même après minuit
   const [open, setOpen] = useState(false);
 
@@ -79,7 +79,7 @@ export default function Timetable() {
             onPress={() => setOpen(!open)}
           />
         </View>
-        {syncError ? <Text style={s.error}>{syncError}</Text> : null}
+        {syncErrors.ade ? <Text style={s.error}>{syncErrors.ade}</Text> : null}
         <View style={s.grid}>
           <WeekView days={week} byDay={byDay} today={today} now={now} />
         </View>
@@ -123,7 +123,7 @@ export default function Timetable() {
               style={{ flex: 1, backgroundColor: C.card }}
               contentContainerStyle={{ paddingBottom: 92 }}
               refreshControl={<RefreshControl refreshing={syncing} onRefresh={refresh} colors={[C.green]} tintColor={C.green} />}>
-              {syncError ? <Text style={s.error}>{syncError}</Text> : null}
+              {syncErrors.ade ? <Text style={s.error}>{syncErrors.ade}</Text> : null}
               {list.length ? <DayLessons lessons={list} now={now} /> : <Empty icon="calendar-outline" text="Pas de cours ce jour" />}
             </ScrollView>
           );

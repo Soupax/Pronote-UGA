@@ -49,4 +49,6 @@ export type Settings = {
   group: string;
   semester: 1 | 2;
   reminders: boolean;
+  /** Affiche le pense-bête sur l'accueil ; son contenu est conservé lorsqu'il est masqué. */
+  showMemo: boolean;
 };

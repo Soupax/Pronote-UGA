@@ -10,7 +10,16 @@
  * Ce filtre retire en plus les balises et attributs actifs. Les images distantes sont
  * conservées : leur chargement automatique est un choix assumé (pixel de suivi possible,
  * voir AGENTS.md). Seules les images data: matricielles (png, jpeg, gif, webp) sont gardées.
+ * Le HTML source conserve le `dfsrc` défangué par Zimbra : l'affichage local le rétablit
+ * via `restoreMailImagesForDisplay` ; l'envoi applique sa propre validation dans
+ * `sanitizeOutgoingHtml` selon le choix documenté dans AGENTS.md.
  */
+export function restoreMailImagesForDisplay(html: string): string {
+  // Restaurer l'attribut avant de valider son URL, comme dans l'ancien filtre :
+  // un dfsrc dangereux ne doit jamais devenir un src actif après coup.
+  return sanitizeMailHtml(html.replace(/(\s)dfsrc(\s*=)/gi, '$1src$2'));
+}
+
 export function sanitizeMailHtml(html: string): string {
   return html
     .replace(/<!--[\s\S]*?-->/g, '')

@@ -1,4 +1,6 @@
 import { purgeCache } from './cache';
+import { restoreMailImagesForDisplay } from './html-mail';
+import { downloadInlineImage } from './mail-images';
 import { canLock, clear, clearLocked, clearSecret, loadLocked, loadSecret, saveLocked, saveSecret } from './storage';
 import {
   authenticate, draftBody, endSession, fullAccount, LoginError, MAIL_HOST, SessionError, soap, toMail, toSummary,
@@ -138,9 +140,11 @@ async function request(name: string, body: object) {
 
 export type Folder = 'inbox' | 'sent';
 
-export async function listMail(folder: Folder, offset: number): Promise<{ list: MailSummary[]; more: boolean }> {
+export async function listMail(folder: Folder, offset: number, unreadOnly = false): Promise<{ list: MailSummary[]; more: boolean }> {
   const r = await request('Search', {
-    types: 'message', query: `in:${folder}`, sortBy: 'dateDesc', limit: 30, offset,
+    types: 'message',
+    query: `in:${folder}${unreadOnly ? ' is:unread' : ''}`,
+    sortBy: 'dateDesc', limit: 30, offset,
     ...(folder === 'sent' ? { recip: '1' } : {}),
   });
   return { list: (r.m ?? []).map((m: any) => toSummary(m, folder === 'sent')), more: !!r.more };
@@ -163,8 +167,35 @@ export async function unreadInbox(): Promise<MailSummary[]> {
 }
 
 export async function readMail(id: string): Promise<Mail> {
-  const r = await request('GetMsg', { m: { id, html: 0, read: 1, neuter: 1, needExp: 0 } });
+  // html: 1 pour recevoir la version HTML (rendue assainie sans JavaScript) ; neuter: 1
+  // demande à Zimbra d'assainir le HTML côté serveur (défense en profondeur).
+  const r = await request('GetMsg', { m: { id, html: 1, read: 1, neuter: 1, needExp: 0 } });
   return toMail(r.m[0]);
+}
+
+/** HTML source adapté à l'affichage local, jamais à la construction d'un envoi. */
+export function displayMailHtml(m: Mail): string {
+  return restoreMailImagesForDisplay(m.html);
+}
+
+/**
+ * HTML prêt à afficher : les références `cid:` des images inline sont remplacées par des
+ * data: URL téléchargées avec la session du webmail. Une image illisible est laissée
+ * telle quelle (icône cassée) sans faire échouer le mail.
+ */
+export async function resolveInlineImages(m: Mail): Promise<string> {
+  let html = displayMailHtml(m);
+  if (!html || m.inline.length === 0) return html;
+  await Promise.all(m.inline.map(async (img) => {
+    try {
+      const { url, headers } = await attachmentRequest(m.id, img.part);
+      const src = await downloadInlineImage(url, headers, img.mimetype, img.part);
+      html = html.split(`cid:${img.cid}`).join(src).split(`cid:<${img.cid}>`).join(src);
+    } catch {
+      // image injoignable : on garde la référence cid:, le reste du mail s'affiche.
+    }
+  }));
+  return html;
 }
 
 export const trashMail = (id: string) => request('MsgAction', { action: { id, op: 'trash' } });

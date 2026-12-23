@@ -83,6 +83,8 @@ function Login({ notice, onDone }: { notice: string; onDone: () => void }) {
   );
 }
 
+type MailQuery = { folder: Folder; unreadOnly: boolean };
+
 function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
   const s = useStyles();
   const C = useTheme();
@@ -98,32 +100,84 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [bannerHidden, setBannerHidden] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const seq = useRef(0);
+  const loadingRef = useRef(false);
+  const offsetRef = useRef(0);
+  const mutationRef = useRef(0);
+  const listRef = useRef<MailSummary[]>([]);
+  const queryRef = useRef<MailQuery>({ folder, unreadOnly });
+  queryRef.current = { folder, unreadOnly };
 
-  const fetchPage = useCallback(async (offset: number) => {
+  // Garde la liste et son offset synchrones, y compris entre deux renders.
+  const updateList = useCallback((update: (old: MailSummary[]) => MailSummary[]) => {
+    const next = update(listRef.current);
+    listRef.current = next;
+    setList(next);
+  }, []);
+
+  // Une seule requête à la fois. La génération ignore les réponses arrivant
+  // après un changement de dossier/filtre ou un refresh plus récent.
+  const fetchPage = useCallback(async (offset: number, current: MailQuery): Promise<void> => {
+    if (offset > 0 && loadingRef.current) return;
     const n = ++seq.current;
-    setLoading(true);
-    try {
-      const r = await listMail(folder, offset);
+    const mutation = mutationRef.current;
+    const retryAfterMutation = () => {
       if (n !== seq.current) return;
+      loadingRef.current = false;
+      void fetchPage(offset === 0 ? 0 : offsetRef.current, queryRef.current);
+    };
+    loadingRef.current = true;
+    setLoading(true);
+    if (offset === 0) {
+      offsetRef.current = 0;
+      setMore(false);
+      setRefreshing(true);
+    }
+    try {
+      const r = await listMail(current.folder, offset, current.unreadOnly);
+      if (n !== seq.current) return;
+      if (mutation !== mutationRef.current) return retryAfterMutation();
       setError('');
-      setMore(r.more);
-      if (folder === 'inbox' && mailNotifyOn()) markMailSeen(r.list);
-      setList((old) => {
-        if (!offset) return r.list;
-        const ids = new Set(old.map((m) => m.id));
-        return [...old, ...r.list.filter((m) => !ids.has(m.id))];
+      // L'offset suit le nombre brut reçu, pas visible.length : le filtre local
+      // et les doublons ne doivent pas faire sauter une page Zimbra.
+      offsetRef.current = offset + r.list.length;
+      setMore(r.more && r.list.length > 0);
+      if (current.folder === 'inbox' && mailNotifyOn()) markMailSeen(r.list);
+      updateList((old) => {
+        const base = offset === 0 ? [] : old;
+        const ids = new Set(base.map((m) => m.id));
+        return [...base, ...r.list.filter((m) => !ids.has(m.id))];
       });
     } catch (e) {
       if (n !== seq.current) return;
+      if (mutation !== mutationRef.current) return retryAfterMutation();
       if (e instanceof LoginError) return onLogout('Session expirée ou refusée : reconnecte-toi.');
       setMore(false);
       setError(`Mails : ${e instanceof Error ? e.message : 'erreur'}.`);
+    } finally {
+      if (n === seq.current) {
+        loadingRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-    setLoading(false);
-  }, [folder, onLogout]);
+  }, [onLogout, updateList]);
 
-  useFocusEffect(useCallback(() => void fetchPage(0), [fetchPage]));
+  useFocusEffect(useCallback(() => {
+    void fetchPage(0, queryRef.current);
+  }, [fetchPage]));
+
+  const changeQuery = (nextFolder: Folder, nextUnread: boolean) => {
+    const next = { folder: nextFolder, unreadOnly: nextUnread };
+    queryRef.current = next;
+    setFolder(nextFolder);
+    setUnreadOnly(nextUnread);
+    updateList(() => []);
+    setSelected('');
+    setError('');
+    void fetchPage(0, next);
+  };
 
   const logout = () =>
     alert('Déconnecter le webmail ?', `La session sera fermée sur le serveur, et les données du webmail effacées de ${thisDevice}.`, [
@@ -138,13 +192,27 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
       },
     ]);
 
-  const markRead = useCallback(() => {
-    setList((l) => l.map((m) => (m.id === selected ? { ...m, unread: false } : m)));
-  }, [selected]);
-  const deleted = useCallback(() => {
-    setList((l) => l.filter((m) => m.id !== selected));
-    setSelected('');
-  }, [selected]);
+  const markRead = useCallback((id: string) => {
+    const target = listRef.current.find((m) => m.id === id);
+    if (!target?.unread) return;
+    mutationRef.current += 1;
+    if (queryRef.current.unreadOnly) {
+      // Zimbra retire le message de la requête : décale l'offset pour ne pas
+      // sauter le message qui prend sa place à la page suivante.
+      offsetRef.current = Math.max(0, offsetRef.current - 1);
+      updateList((l) => l.filter((m) => m.id !== id));
+    } else {
+      updateList((l) => l.map((m) => (m.id === id ? { ...m, unread: false } : m)));
+    }
+  }, [updateList]);
+  const deleted = useCallback((id: string) => {
+    if (listRef.current.some((m) => m.id === id)) {
+      mutationRef.current += 1;
+      offsetRef.current = Math.max(0, offsetRef.current - 1);
+    }
+    updateList((l) => l.filter((m) => m.id !== id));
+    setSelected((current) => (current === id ? '' : current));
+  }, [updateList]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -160,11 +228,7 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
     <View style={wide ? s.side : { flex: 1 }}>
       <PronoteTabs<Folder>
         value={folder}
-        onChange={(f) => {
-          setFolder(f);
-          setList([]);
-          setSelected('');
-        }}
+        onChange={(f) => changeQuery(f, unreadOnly)}
         options={[
           { value: 'inbox', label: 'Réception' },
           { value: 'sent', label: 'Envoyés' },
@@ -176,7 +240,7 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
         <Text style={s.accountEmail} numberOfLines={1}>{mailAccount()}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Se déconnecter du webmail" onPress={logout} style={s.logoutPill}>
           <Ionicons name="log-out-outline" size={14} color={C.red} />
-          <Text style={s.logoutText}>Déconnexion</Text>
+          <Text style={s.logoutText}>Déconnecter le webmail</Text>
         </Pressable>
       </View>
 
@@ -212,7 +276,7 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: unreadOnly }}
-          onPress={() => setUnreadOnly((v) => !v)}
+          onPress={() => changeQuery(folder, !unreadOnly)}
           style={s.unreadToggle}>
           <View style={[s.checkbox, unreadOnly && s.checkboxOn]}>
             {unreadOnly ? <Ionicons name="checkmark" size={13} color={C.chipOnText} /> : null}
@@ -238,13 +302,15 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
         data={visible}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ paddingBottom: 92 }}
-        refreshControl={<RefreshControl refreshing={loading && list.length > 0} onRefresh={() => fetchPage(0)} colors={[C.green]} tintColor={C.green} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void fetchPage(0, queryRef.current)} colors={[C.green]} tintColor={C.green} />}
         ListEmptyComponent={
-          loading
+          loading && list.length === 0
             ? <ActivityIndicator size="large" color={C.green} style={{ marginTop: 40 }} />
             : <Empty icon="mail-outline" text={unreadOnly ? 'Aucun message non lu' : 'Aucun message'} />
         }
-        onEndReached={() => { if (more && !loading) void fetchPage(list.length); }}
+        onEndReached={() => {
+          if (more && !loadingRef.current) void fetchPage(offsetRef.current, queryRef.current);
+        }}
         renderItem={({ item: m }) => (
           <Pressable
             accessibilityRole="button"
@@ -272,7 +338,7 @@ function Inbox({ onLogout }: { onLogout: (notice: string) => void }) {
       <Header
         title="Webmail"
         underTabBar
-        right={<RefreshBtn busy={loading} onPress={() => void fetchPage(0)} />}
+        right={<RefreshBtn busy={refreshing} onPress={() => void fetchPage(0, queryRef.current)} />}
       />
       {wide ? (
         <View style={{ flex: 1, flexDirection: 'row' }}>

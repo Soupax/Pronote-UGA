@@ -37,7 +37,8 @@ export async function call<T>(token: string, fn: string, params: Params = {}): P
       body: body.toString(),
       signal: ctrl.signal,
     });
-    if (!r.ok) throw new Error(`erreur ${r.status} du serveur`);
+    // Le nom de la fonction aide à identifier un refus ; le corps de la requête, qui contient le jeton, n'est jamais journalisé.
+    if (!r.ok) throw new Error(`erreur ${r.status} du serveur (${fn})`);
     data = await r.json();
   } catch (e) {
     throw ctrl.signal.aborted ? new Error('Moodle ne répond pas') : e;

@@ -5,19 +5,22 @@ import type { Homework } from './types';
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Programme un rappel la veille à 18 h pour les devoirs non faits. Renvoie false si c'est impossible. */
-export function syncReminders(homework: Homework[], enabled: boolean): Promise<boolean> {
-  const run = queue.then(() => schedule(homework, enabled)).catch(() => false);
+/** Programme un rappel la veille à 18 h pour les devoirs non faits. Renvoie '' si c'est réussi, sinon la raison. */
+export function syncReminders(homework: Homework[], enabled: boolean): Promise<string> {
+  const run = queue.then(() => schedule(homework, enabled))
+    .catch(() => 'Impossible de programmer les rappels sur cet appareil.');
   queue = run;
   return run;
 }
 
-async function schedule(homework: Homework[], enabled: boolean): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+async function schedule(homework: Homework[], enabled: boolean): Promise<string> {
+  if (Platform.OS === 'web') return 'Rappels indisponibles dans ce navigateur.';
   // Chargé à la demande : ce module n'est que partiellement géré par Expo Go.
   const N = await import('expo-notifications');
-  await N.cancelAllScheduledNotificationsAsync();
-  if (!enabled) return true;
+  if (!enabled) {
+    await N.cancelAllScheduledNotificationsAsync();
+    return '';
+  }
   if (Platform.OS === 'android') {
     await N.setNotificationChannelAsync('devoirs', {
       name: 'Devoirs',
@@ -25,8 +28,19 @@ async function schedule(homework: Homework[], enabled: boolean): Promise<boolean
     });
   }
   const { granted } = await N.requestPermissionsAsync();
-  if (!granted) return false;
+  if (!granted) return 'Autorise les notifications pour l’app, puis réessaie.';
 
+  if (Platform.OS === 'android') {
+    // Sans cette autorisation, Android peut décaler le rappel de 18 h pour économiser la batterie.
+    const exact = await N.getExactAlarmPermissionsAsync();
+    if (!exact.granted) {
+      const asked = await N.requestExactAlarmPermissionsAsync();
+      if (!asked.granted) return 'Autorise les alarmes exactes pour que le rappel arrive à 18 h, puis réessaie.';
+    }
+  }
+
+  // Ne rien annuler avant les autorisations : un refus ne doit pas supprimer les rappels existants.
+  await N.cancelAllScheduledNotificationsAsync();
   const byDay = new Map<string, Homework[]>();
   for (const h of homework) if (!h.done) byDay.set(h.due, [...(byDay.get(h.due) ?? []), h]);
   const days = [...byDay.keys()].sort();
@@ -45,5 +59,5 @@ async function schedule(homework: Homework[], enabled: boolean): Promise<boolean
     });
     count++;
   }
-  return true;
+  return '';
 }

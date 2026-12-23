@@ -13,7 +13,7 @@ export default function Courses() {
   const C = useTheme();
   const wide = useWide();
   const width = useContentWidth();
-  const { courses, moodleToken, syncing, syncError, refresh } = useStore();
+  const { courses, moodleToken, syncing, syncErrors, refresh } = useStore();
 
   const [filterId, setFilterId] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -82,7 +82,7 @@ export default function Courses() {
             ]}
             columnWrapperStyle={cols > 1 ? { gap: 12 } : undefined}
             refreshControl={<RefreshControl refreshing={syncing} onRefresh={refresh} colors={[C.green]} tintColor={C.green} />}
-            ListHeaderComponent={syncError ? <Text style={s.error}>{syncError}</Text> : undefined}
+            ListHeaderComponent={syncErrors.moodle ? <Text style={s.error}>{syncErrors.moodle}</Text> : undefined}
             ListEmptyComponent={
               <Empty
                 icon="folder-open-outline"

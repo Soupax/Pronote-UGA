@@ -75,21 +75,32 @@ const ALL = Object.values(HOSTS);
 const MAX_BODY = 25 * 1024 * 1024;
 const MAX_UPLOAD = 30 * 1024 * 1024;
 const MAX_DOWNLOAD = 100 * 1024 * 1024;
+const MAX_INLINE = 10 * 1024 * 1024; // image inline d'un mail
 
 /**
- * Requête de l'app (EDT, Moodle, webmail) : texte seulement.
- * @param {{ url: string, method?: string, headers?: Record<string, string>, body?: string }} req
+ * Requête de l'app (EDT, Moodle, webmail) : texte seulement, sauf si `base64: true`
+ * (images inline des mails) — dans ce cas la session du webmail est validée par
+ * mailCookie et la réponse binaire est renvoyée en base64, bornée par readCapped.
+ * @param {{ url: string, method?: string, headers?: Record<string, string>, body?: string, base64?: boolean }} req
  */
 function http(req) {
   if (!req || typeof req !== 'object') throw new Error('requête invalide');
+  if ('base64' in req && typeof req.base64 !== 'boolean') throw new Error('drapeau base64 invalide');
+  const binary = req.base64 === true;
   const post = req.method === 'POST';
   const body = post ? String(req.body ?? '') : undefined;
   if (body !== undefined && body.length > MAX_BODY) throw new Error('requête trop volumineuse');
   const type = Object.entries(req.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type')?.[1];
   /** @type {Record<string, string>} */
-  const headers = typeof type === 'string' ? { 'Content-Type': type } : {};
-  return request(req.url, { method: post ? 'POST' : 'GET', headers, body }, ALL,
-    async (r) => ({ status: r.status, body: await r.text() }));
+  const headers = {
+    ...(typeof type === 'string' ? { 'Content-Type': type } : {}),
+    ...(binary ? mailCookie(req.headers) : {}),
+  };
+  // Le cookie Zimbra ne doit jamais partir vers l'intranet ou Moodle, même en base64.
+  return request(req.url, { method: post ? 'POST' : 'GET', headers, body }, binary ? [HOSTS.mail] : ALL,
+    binary
+      ? async (r) => ({ status: r.status, body: (await readCapped(r, MAX_INLINE)).toString('base64'), base64: true })
+      : async (r) => ({ status: r.status, body: await r.text() }));
 }
 
 /**

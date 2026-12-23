@@ -26,10 +26,13 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "fr.perso.pronoteuga",
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 9
+      "versionCode": 12
     },
     "web": {
       "output": "single",

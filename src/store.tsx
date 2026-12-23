@@ -6,8 +6,11 @@ import { AppState } from 'react-native';
 import { dayKey, fromKey } from './lib/dates';
 import { S1 } from './lib/s1';
 import { adeUrl as urlOf, canonCode, groupOf, mergeLessons, mergeMoodle, parseAde } from './lib/ical';
-import { mergeImported, parseNotes, toImported } from './lib/intranet';
-import { fetchNotesPage } from './lib/intranet-http';
+import { mergeImported, parseNotes, toImported, type IntranetSetup } from './lib/intranet';
+import { parseAdeLinks } from './lib/intranet-links';
+import { fetchHomePage, fetchNotesPage, logoutIntranet } from './lib/intranet-http';
+import { mailLogout } from './lib/mail';
+import { setMailNotify } from './lib/mail-watch';
 import { courses as fetchCourses, deadlines, siteInfo, TokenError, type Course } from './lib/moodle';
 import { syncReminders } from './lib/notifications';
 import { purgeCache } from './lib/cache';
@@ -48,6 +51,7 @@ const EMPTY: Data = {
     group: '',
     semester: month >= 1 && month <= 6 ? 2 : 1,
     reminders: false,
+    showMemo: true,
   },
   syncedAt: 0,
   adeId: '',
@@ -99,10 +103,15 @@ async function download(url: string): Promise<string> {
 type Store = Data & {
   moodleToken: string;
   syncing: boolean;
-  syncError: string;
+  /** Erreurs de synchronisation séparées pour ne pas les afficher dans un écran sans rapport. */
+  syncErrors: { ade: string; moodle: string };
+  /** Dernier échec de programmation des rappels, affiché dans les réglages. */
+  reminderError: string;
   today: string;
   now: number;
   set: <K extends keyof Data>(key: K, fn: (prev: Data[K]) => Data[K]) => void;
+  /** Active les rappels après vérification des autorisations ; renvoie '' ou la raison du refus. */
+  setReminders: (enabled: boolean) => Promise<string>;
   /** Vérifie l'identifiant auprès du serveur avant de l'enregistrer. */
   connectAde: (id: string, setup?: { thenMoodle: boolean; name: string; lastName: string }) => Promise<void>;
   /** Ouvrir la connexion Moodle juste après le premier démarrage. */
@@ -110,11 +119,18 @@ type Store = Data & {
   clearWantMoodle: () => void;
   connectMoodle: (token: string) => Promise<void>;
   disconnectMoodle: () => void;
+  /** Déconnecte tous les services en conservant les données personnelles ; renvoie les avertissements éventuels. */
+  disconnectAll: () => Promise<string[]>;
   /**
-   * Après la connexion dans la page officielle : lit les notes et les fusionne, ou échoue si la session
-   * n'est pas ouverte. La page de connexion ferme ensuite la session.
+   * Après la connexion dans la page officielle : avec `setup`, lit seulement l'accueil pour détecter les EDT
+   * personnels, sans importer les notes, et connecte un identifiant unique. Sans `setup`, import manuel des notes.
+   * La page de connexion ferme ensuite la session.
    */
-  importIntranet: () => Promise<void>;
+  importIntranet: (setup?: IntranetSetup) => Promise<string[]>;
+  /** Setup temporaire, jamais passé dans l'URL : seul un parcours préparé dans l'app peut l'utiliser. */
+  prepareIntranet: (setup: IntranetSetup) => void;
+  getIntranetSetup: () => IntranetSetup | undefined;
+  clearIntranetSetup: () => void;
   /** Bilan de la dernière récupération, le temps que l'app reste ouverte. */
   lastImport: { added: number; updated: number } | null;
   refresh: () => Promise<void>;
@@ -127,12 +143,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [moodleToken, setToken] = useState(() => loadSecret('moodleToken') ?? '');
   const [wantMoodle, setWantMoodle] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [syncError, setSyncError] = useState('');
+  const [syncErrors, setSyncErrors] = useState({ ade: '', moodle: '' });
+  const [reminderError, setReminderError] = useState('');
   const [lastImport, setLastImport] = useState<Store['lastImport']>(null);
   const [now, setNow] = useState(() => Date.now());
   const busy = useRef(false);
   const queued = useRef<(() => Promise<void>) | null>(null); // connexion faite pendant une actualisation
   const lastToken = useRef('');
+  const intranetSetup = useRef<IntranetSetup | undefined>(undefined);
 
   // Enregistre uniquement ce qui a changé.
   const saved = useRef(data);
@@ -145,10 +163,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setData((d) => ({ ...d, [key]: fn(d[key]) }));
   }, []);
 
-  const forgetMoodle = useCallback(() => {
-    void clearSecret('moodleToken');
+  const forgetMoodle = useCallback((): Promise<boolean> => {
     purgeCache(0, ['moodle']);
     setToken('');
+    // Les appelants historiques peuvent ignorer ce résultat ; disconnectAll l'attend et signale un échec.
+    return Promise.resolve()
+      .then(() => clearSecret('moodleToken'))
+      .then(() => true, () => false);
   }, []);
 
   const { adeId, moodleUser } = data;
@@ -156,19 +177,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (busy.current) return;
     busy.current = true;
     setSyncing(true);
-    const errors: string[] = [];
+    const errors = { ade: '', moodle: '' };
     const today = dayKey(Date.now());
-    const attempt = async (label: string, fn: () => Promise<void>) => {
+    const attempt = async (key: keyof typeof errors, label: string, fn: () => Promise<void>) => {
       try {
         await fn();
       } catch (e) {
         // Seulement si ce jeton n'a pas été remplacé entre-temps.
-        if (e instanceof TokenError && loadSecret('moodleToken') === moodleToken) forgetMoodle();
-        errors.push(`${label} : ${e instanceof Error ? e.message : 'échec'}`);
+        if (key === 'moodle' && e instanceof TokenError && loadSecret('moodleToken') === moodleToken) forgetMoodle();
+        errors[key] = `${label} : ${e instanceof Error ? e.message : 'échec'}`;
       }
     };
     if (adeId) {
-      await attempt('Emploi du temps', async () => {
+      await attempt('ade', 'Emploi du temps', async () => {
         const fresh = parseAde(await download(urlOf(adeId)));
         if (!fresh.length) throw new Error('agenda vide, anciens cours conservés');
         // Réponse ignorée si l'emploi du temps a changé pendant le chargement.
@@ -178,7 +199,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     }
     if (moodleToken && moodleUser) {
-      await attempt('Moodle', async () => {
+      await attempt('moodle', 'Moodle', async () => {
         const [list, fresh] = await Promise.all([
           fetchCourses(moodleToken, moodleUser),
           deadlines(moodleToken, Date.now(), dayKey),
@@ -189,7 +210,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
       });
     }
-    setSyncError(errors.join('\n'));
+    setSyncErrors(errors);
     setSyncing(false);
     busy.current = false;
     const next = queued.current;
@@ -228,10 +249,57 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [refresh, moodleToken]);
 
   const { homework, settings } = data;
+  const remindersEnabled = useRef(settings.reminders);
+  const reminderMutation = useRef(false);
+  const reminderDirty = useRef(false);
+  const latestHomework = useRef(homework);
+  latestHomework.current = homework;
   useEffect(() => {
-    const t = setTimeout(() => void syncReminders(homework, settings.reminders), 800);
+    remindersEnabled.current = settings.reminders;
+  }, [settings.reminders]);
+
+  const resyncReminders = useCallback(async (preserveError = false) => {
+    // Une action du switch est en cours (permission système) : rejouer ensuite avec le dernier état souhaité.
+    if (reminderMutation.current) {
+      reminderDirty.current = true;
+      return;
+    }
+    const why = await syncReminders(latestHomework.current, remindersEnabled.current);
+    if (!preserveError) setReminderError(why);
+    if (why && remindersEnabled.current) {
+      remindersEnabled.current = false;
+      setData((d) => ({ ...d, settings: { ...d.settings, reminders: false } }));
+    }
+  }, []);
+
+  const setReminders = useCallback(async (enabled: boolean): Promise<string> => {
+    reminderMutation.current = true;
+    let preserveError = false;
+    setReminderError('');
+    try {
+      const why = await syncReminders(homework, enabled);
+      if (why) {
+        preserveError = true;
+        setReminderError(why);
+        return why;
+      }
+      remindersEnabled.current = enabled;
+      setData((d) => ({ ...d, settings: { ...d.settings, reminders: enabled } }));
+      return '';
+    } finally {
+      reminderMutation.current = false;
+      if (reminderDirty.current) {
+        reminderDirty.current = false;
+        void resyncReminders(preserveError);
+      }
+    }
+  }, [homework, resyncReminders]);
+
+  // Les devoirs changent : reprogramme sans repasser par le switch, pour éviter une double activation.
+  useEffect(() => {
+    const t = setTimeout(() => void resyncReminders(), 800);
     return () => clearTimeout(t);
-  }, [homework, settings.reminders]);
+  }, [homework, resyncReminders]);
 
   const connectAde = useCallback(async (id: string, setup?: { thenMoodle: boolean; name: string; lastName: string }) => {
     const text = await download(urlOf(id));
@@ -257,10 +325,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const clearWantMoodle = useCallback(() => setWantMoodle(false), []);
 
+  const prepareIntranet = useCallback((setup: IntranetSetup) => {
+    const name = setup.name.trim(), lastName = setup.lastName.trim();
+    if (!name || !lastName || name.length > 100 || lastName.length > 100 || /[\x00-\x1F\x7F]/.test(name + lastName))
+      throw new Error('Prénom et nom invalides (100 caractères maximum).');
+    intranetSetup.current = { thenMoodle: setup.thenMoodle, name, lastName };
+  }, []);
+  const getIntranetSetup = useCallback(() => intranetSetup.current, []);
+  const clearIntranetSetup = useCallback(() => { intranetSetup.current = undefined; }, []);
+
   const connectMoodle = useCallback(async (token: string) => {
     const info = await siteInfo(token);
     saveSecret('moodleToken', token);
-    setSyncError('');
+    setSyncErrors((e) => ({ ...e, moodle: '' }));
     setData((d) => ({
       ...d,
       moodleUser: info.userid,
@@ -271,7 +348,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const disconnectMoodle = useCallback(() => {
     forgetMoodle();
-    setSyncError('');
+    setSyncErrors((e) => ({ ...e, moodle: '' }));
     setData((d) => ({
       ...d,
       courses: [],
@@ -280,23 +357,67 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }));
   }, [forgetMoodle]);
 
-  // Une note déjà importée garde sa matière, son intitulé et son coefficient : seule sa valeur suit l'intranet.
-  const importIntranet = useCallback(async () => {
-    const fresh = toImported(parseNotes(await fetchNotesPage()), dayKey(Date.now()));
+  const disconnectAll = useCallback(async (): Promise<string[]> => {
+    // Efface d'abord l'accès local : un réseau indisponible ne doit jamais empêcher la déconnexion.
+    setWantMoodle(false);
+    clearIntranetSetup();
+    const moodle = forgetMoodle();
+    setSyncErrors({ ade: '', moodle: '' });
+    setData((d) => ({
+      ...d,
+      adeId: '',
+      lessons: [],
+      syncedAt: 0,
+      courses: [],
+      moodleUser: 0,
+      homework: d.homework.filter((h) => h.source !== 'moodle'),
+    }));
+
+    // Arrête les renouvellements automatiques avant de fermer la session du webmail.
+    const mail = (async () => {
+      await setMailNotify(false).catch(() => {});
+      return mailLogout();
+    })();
+    const [moodleResult, mailResult, intranetResult] = await Promise.allSettled([moodle, mail, logoutIntranet()]);
+    const warnings: string[] = [];
+    if (moodleResult.status === 'rejected' || !moodleResult.value)
+      warnings.push('le jeton Moodle n’a pas pu être effacé du coffre');
+    if (mailResult.status === 'rejected' || !mailResult.value)
+      warnings.push('le serveur du webmail n’a pas confirmé la fin de session');
+    if (intranetResult.status === 'rejected')
+      warnings.push('la session intranet n’a pas pu être fermée complètement');
+    return warnings;
+  }, [clearIntranetSetup, forgetMoodle]);
+
+  const importIntranet = useCallback(async (setup?: IntranetSetup): Promise<string[]> => {
+    if (setup) {
+      // La configuration de l'EDT ne touche pas aux notes : leur import reste un choix dans l'écran Notes.
+      const detected = parseAdeLinks(await fetchHomePage(), { excludeSpecializedRooms: true });
+      // connectAde retélécharge l'iCal public : un lien inattendu ou invalide n'est jamais enregistré.
+      if (detected.length === 1) await connectAde(detected[0], setup);
+      return detected;
+    }
+
+    // Une note déjà importée garde sa matière, son intitulé et son coefficient : seule sa valeur suit l'intranet.
+    const html = await fetchNotesPage();
+    const fresh = toImported(parseNotes(html), dayKey(Date.now()));
     const merge = (d: Data) => mergeImported(d.grades, fresh, d.intranetHidden, (c) => subjectName(c, d.lessons));
     const before = saved.current;
     const after = merge(before);
     setData((d) => ({ ...d, grades: merge(d), notesSyncedAt: Date.now() }));
     setLastImport({ added: after.length - before.grades.length, updated: before.grades.filter((g, i) => after[i] !== g).length });
-  }, []);
+    return [];
+  }, [connectAde]);
 
   const value = useMemo<Store>(
     () => ({
-      ...data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncError, now,
-      today: dayKey(now), set, connectAde, connectMoodle, disconnectMoodle, importIntranet, lastImport, refresh,
+      ...data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncErrors, reminderError, now,
+      today: dayKey(now), set, setReminders, connectAde, connectMoodle, disconnectMoodle, disconnectAll,
+      importIntranet, prepareIntranet, getIntranetSetup, clearIntranetSetup, lastImport, refresh,
     }),
-    [data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncError, now, set, connectAde, connectMoodle, disconnectMoodle,
-      importIntranet, lastImport, refresh],
+    [data, moodleToken, wantMoodle, clearWantMoodle, syncing, syncErrors, reminderError, now, set, setReminders,
+      connectAde, connectMoodle, disconnectMoodle, disconnectAll, importIntranet, prepareIntranet, getIntranetSetup,
+      clearIntranetSetup, lastImport, refresh],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

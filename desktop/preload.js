@@ -47,9 +47,10 @@ if (boot) {
     cancelMoodleLogin: () => ipcRenderer.send('moodle-cancel'),
     md5: (/** @type {string} */ value) => call('md5', value),
     intranet: {
-      login: () => call('intranet-login'),
+      login: (/** @type {'notes' | 'home' | undefined} */ target) => call('intranet-login', target),
       cancel: () => ipcRenderer.send('intranet-cancel'),
       notes: () => call('intranet-notes'),
+      home: () => call('intranet-home'),
       logout: () => call('intranet-logout'),
     },
     notify: (/** @type {unknown} */ n) => ipcRenderer.send('notify', n),

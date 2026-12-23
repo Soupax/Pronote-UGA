@@ -25,7 +25,7 @@ function dueTitle(due: string, today: string): { prefix: string; bold: string } 
 export default function HomeworkScreen() {
   const s = useStyles();
   const C = useTheme();
-  const { homework, courses, today, set } = useStore();
+  const { homework, courses, today, syncErrors, set } = useStore();
 
   const [tab, setTab] = useState<'upcoming' | 'weekly'>('upcoming');
   const [weekStart, setWeekStart] = useState(() => mondayOf(today));
@@ -117,6 +117,7 @@ export default function HomeworkScreen() {
         keyExtractor={(h) => h.id}
         contentContainerStyle={[{ paddingBottom: 92 }, page(960)]}
         stickySectionHeadersEnabled={false}
+        ListHeaderComponent={syncErrors.moodle ? <Text style={s.error}>{syncErrors.moodle}</Text> : undefined}
         ListEmptyComponent={
           <Empty
             icon="book-outline"
@@ -227,6 +228,7 @@ const useStyles = makeStyles((C) => ({
     marginHorizontal: 0,
   },
   sectionHeadText: { fontSize: 18, color: C.text },
+  error: { color: C.red, backgroundColor: C.redSoft, paddingHorizontal: 16, paddingVertical: 10 },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 },
   modalSheet: { backgroundColor: C.card, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: C.tealBorder },

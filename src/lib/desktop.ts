@@ -16,7 +16,7 @@ export type Bridge = {
     set(key: string, value: string): void;
     clear(key: string): Promise<void>;
   };
-  fetch(req: { url: string; method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; body: string }>;
+  fetch(req: { url: string; method?: string; headers?: Record<string, string>; body?: string; base64?: boolean }): Promise<{ status: number; body: string; base64?: boolean }>;
   /** `risky` : programme montré dans son dossier sans être lancé ; `noapp` : aucune application pour l'ouvrir. */
   openFile(req: { folder: 'moodle' | 'mail'; name: string; url: string; headers?: Record<string, string> }): Promise<'opened' | 'risky' | 'noapp'>;
   upload(req: { url: string; headers: Record<string, string>; name: string; type?: string; data: ArrayBuffer }): Promise<{ status: number; body: string }>;
@@ -25,13 +25,14 @@ export type Bridge = {
   moodleLogin(url: string): Promise<string | null>;
   cancelMoodleLogin(): void;
   md5(value: string): Promise<string>;
-  /** Intranet de l'IUT : connexion dans une fenêtre à part, puis page des notes avec cette session. */
+  /** Intranet de l'IUT : connexion dans une fenêtre à part, puis pages avec cette session. */
   intranet: {
-    /** true : connecté ; false : fenêtre fermée avant. */
-    login(): Promise<boolean>;
+    /** true : connecté ; false : fenêtre fermée avant. `home` porte le lien EDT. */
+    login(target?: 'notes' | 'home'): Promise<boolean>;
     cancel(): void;
     /** `url` : adresse finale, celle du CAS si la session a expiré. */
     notes(): Promise<{ status: number; url: string; body: string }>;
+    home(): Promise<{ status: number; url: string; body: string }>;
     logout(): Promise<void>;
   };
   /** `open` : page de l'app à afficher au clic, par exemple « /mail ». */

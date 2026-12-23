@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
 
 import { FormScreen, useGoBack } from '@/components/form-screen';
+import { MailBody } from '@/components/mail-body';
 import { Button, Field, IconBtn } from '@/components/ui';
 import { dayKey, shortDay } from '@/lib/dates';
-import { mailAccount, readMail, sendMail } from '@/lib/mail';
+import { displayMailHtml, mailAccount, readMail, resolveInlineImages, sendMail } from '@/lib/mail';
+import { buildReplyHtml, buildReplyText } from '@/lib/mail-reply';
 import { uploadFile, type PickedFile } from '@/lib/upload';
 import { parseRecipients, type Mail } from '@/lib/zimbra';
 import { makeStyles, useTheme } from '@/theme';
@@ -21,6 +23,7 @@ export default function Compose() {
   const C = useTheme();
   const { reply } = useLocalSearchParams<{ reply?: string }>();
   const [origin, setOrigin] = useState<Mail | null>(null);
+  const [originHtml, setOriginHtml] = useState<string | null>(null); // null : images inline pas encore résolues
   const [to, setTo] = useState('');
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
@@ -33,16 +36,29 @@ export default function Compose() {
   useEffect(() => {
     if (!reply) return;
     let live = true;
-    readMail(reply).then((m) => {
-      if (!live) return;
-      setOrigin(m);
-      // Réponse à un message envoyé : au destinataire, pas à soi-même.
-      const mine = m.from?.a.toLowerCase() === mailAccount();
-      setTo(mine ? m.to.map((x) => x.a).join(', ') : m.replyTo?.a ?? m.from?.a ?? '');
-      setSubject(/^re\s*:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`);
-      const quote = m.text.split('\n').map((l) => `> ${l}`).join('\n');
-      setText(`\n\nLe ${shortDay(dayKey(m.date))}, ${m.from?.p || m.from?.a || ''} a écrit :\n${quote}`);
-    }, (e) => live && setError(`Mail : ${e.message}.`));
+    setOrigin(null);
+    setOriginHtml(null);
+    setError('');
+
+    const load = async () => {
+      try {
+        const m = await readMail(reply);
+        if (!live) return;
+        setOrigin(m);
+        // Réponse à un message envoyé : au destinataire, pas à soi-même.
+        const mine = m.from?.a.toLowerCase() === mailAccount();
+        setTo(mine ? m.to.map((x) => x.a).join(', ') : m.replyTo?.a ?? m.from?.a ?? '');
+        setSubject(/^re\s*:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`);
+        setText('');
+        // Même rendu que la lecture : HTML assaini et images inline, sans JavaScript.
+        const resolved = await resolveInlineImages(m).catch(() => displayMailHtml(m));
+        if (live) setOriginHtml(resolved);
+      } catch (e) {
+        if (live) setError(`Mail : ${e instanceof Error ? e.message : 'Chargement impossible'}.`);
+      }
+    };
+    void load();
+
     return () => {
       live = false;
     };
@@ -84,7 +100,15 @@ export default function Compose() {
     }
     setStep('');
     try {
-      await sendMail({ to: list, subject: subject.trim(), text, aids, reply: origin ? { id: origin.id, mid: origin.mid } : undefined });
+      const html = origin?.html ? buildReplyHtml(text, origin) : '';
+      await sendMail({
+        to: list,
+        subject: subject.trim(),
+        text: origin ? buildReplyText(text, origin) : text,
+        ...(html ? { html, inline: origin?.inline } : {}),
+        aids,
+        reply: origin ? { id: origin.id, mid: origin.mid } : undefined,
+      });
       goBack();
     } catch (e) {
       setError(`Envoi non confirmé : ${e instanceof Error ? e.message : 'erreur'}. Vérifie « Envoyés » avant de réessayer.`);
@@ -111,6 +135,20 @@ export default function Compose() {
           ))}
           <Button kind="plain" label="Ajouter une pièce jointe" onPress={pick} />
           <Button label={busy ? step || 'Envoi…' : 'Envoyer'} onPress={submit} />
+          {origin ? (
+            <View style={s.origin}>
+              <Text style={s.originTitle}>Message d’origine</Text>
+              <Text style={s.originMeta} selectable>
+                Le {shortDay(dayKey(origin.date))}, {origin.from?.p || origin.from?.a || ''} a écrit :
+              </Text>
+              {originHtml === null ? (
+                <View style={s.originLoading}>
+                  <ActivityIndicator size="small" color={C.green} />
+                  <Text style={s.originMeta}>Chargement du message…</Text>
+                </View>
+              ) : <MailBody html={originHtml} text={origin.text} />}
+            </View>
+          ) : null}
         </>
       )}
     </FormScreen>
@@ -119,4 +157,8 @@ export default function Compose() {
 
 const useStyles = makeStyles((C) => ({
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, backgroundColor: C.card, borderRadius: 8, borderWidth: 1, borderColor: C.line },
+  origin: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line },
+  originTitle: { fontSize: 14, fontWeight: '600', color: C.text },
+  originMeta: { fontSize: 13, lineHeight: 19, color: C.muted },
+  originLoading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
 }));

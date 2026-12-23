@@ -10,7 +10,7 @@ Application personnelle pour suivre ses études à l'IUT de Valence (Université
 
 | Écran | Contenu |
 |---|---|
-| **Page d'accueil** | Pense-bête personnel éditable, travail à faire pour les prochains jours, emploi du temps interactif du jour (sélecteur de jour, pauses et repas du midi), dernières notes, services UGA et bascule thème clair/sombre |
+| **Page d'accueil** | Pense-bête personnel éditable et masquable, travail à faire pour les prochains jours, emploi du temps interactif du jour (sélecteur de jour et calendrier mensuel, pauses et repas du midi), dernières notes, services UGA et bascule thème clair/sombre |
 | **Emploi du temps** | Emploi du temps ADE par jour : salles, enseignants, examens, créneaux libres et pause méridienne. Glisser ou utiliser `<` / `>` pour changer de jour (week-ends sans cours sautés), calendrier du mois. Consultable hors ligne une fois chargé |
 | **Travail à faire** | Devoirs personnels et échéances Moodle, vues « À venir » et « Hebdomadaire », filtres par matière et par état (« À faire » / « Fait »), case « J'ai terminé ». Rappel la veille à 18 h (facultatif) |
 | **Contenus et ressources** | Cours Moodle avec recherche et filtre par matière : sections, fichiers, liens et notes visibles dans Moodle |
@@ -35,7 +35,7 @@ Sur téléphone, la navigation passe par le bandeau supérieur (photo de profil,
 
 ### Notifications
 
-- **Devoirs** : rappel la veille à 18 h pour ceux qui ne sont pas faits.
+- **Devoirs** : rappel la veille à 18 h pour ceux qui ne sont pas faits. Sur Android, l’activation demande les notifications et, si nécessaire, l’autorisation système « Alarmes et rappels » pour éviter que le rappel soit décalé.
 - **Nouveaux mails** : expéditeur et objet, vérifiés toutes les 15 minutes environ. L'option est grisée tant que le webmail n'est pas connecté avec « Rester connecté ».
 - Sur ordinateur, l'app doit être ouverte, ou réduite près de l'horloge avec « Continuer en arrière-plan ». Un rappel de devoirs manqué, ordinateur éteint à 18 h, est encore affiché jusqu'à 21 h.
 - Android peut retarder les vérifications. Si elles n'arrivent pas, mettre la batterie de l'app sur « Sans restriction ». « Forcer l'arrêt » les suspend jusqu'à la prochaine ouverture.
@@ -141,7 +141,7 @@ npx eas-cli build -p ios --profile ios-unsigned
 
 ### Premier démarrage
 
-1. Saisir son prénom, son nom et le numéro de son emploi du temps : c'est la fin de l'adresse `https://intranet.iut-valence.fr/edt/<numéro>`.
+1. Saisir son prénom et son nom, puis choisir **Utiliser l’intranet** : après la connexion officielle, l’app recherche le lien de l’emploi du temps et le valide en téléchargeant son iCal. Si plusieurs EDT sont proposés, elle demande lequel utiliser. La saisie du numéro reste disponible en secours si aucun lien n’est détecté.
 2. Se connecter à Moodle sur la page officielle, ou continuer sans.
 3. Facultatif : personnaliser sa photo de profil dans **Réglages → Profil** et se connecter au webmail depuis **Services → Webmail**.
 
@@ -206,7 +206,7 @@ npm --prefix desktop test
 | Donnée | Stockage | Chiffrement par l'app |
 |---|---|---|
 | Mot de passe Moodle (CAS) | Non enregistré par l'app | – |
-| Session de l'intranet (cookies) | Le temps de récupérer les notes : cookies du système (mobile), mémoire (ordinateur). Effacée ensuite | – |
+| Session de l'intranet (cookies) | Le temps de récupérer les notes et les liens EDT : cookies du système (mobile), mémoire (ordinateur). Effacée ensuite | – |
 | Jeton Moodle | Coffre sécurisé | Oui |
 | Session et identifiant mail, « Rester connecté » coché | Coffre sécurisé | Oui |
 | Session et identifiant mail, décoché | Mémoire, perdus à la fermeture | – |
@@ -227,13 +227,20 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 - La session CAS est fermée et les cookies de connexion sont effacés ensuite : seul le jeton est conservé.
 - Aucune fonction connue ne permet à une app de révoquer son jeton. La déconnexion propose donc d'ouvrir la page des clés de sécurité de Moodle ; au retour, l'app **vérifie auprès de Moodle** que le jeton est bien refusé.
 
-### Intranet (notes)
+### Intranet (notes et emploi du temps)
 
-- La connexion se fait sur la **page CAS officielle**, sans script ajouté ; l'app ne voit pas le mot de passe. Elle se sert de la **session** de l'intranet (cookies) le temps de lire la page des notes, puis la ferme.
+- La connexion se fait sur la **page CAS officielle**, sans script ajouté ; l'app ne voit pas le mot de passe. Elle se sert de la **session** de l'intranet (cookies) le temps de lire la page demandée, puis la ferme.
+- Pour configurer ou retrouver l'EDT, l'app ouvre **uniquement l'accueil de l'intranet** et ne lit pas les notes. Grâce au parseur HTML, elle reconnaît `/edt/<numéro>` et `/ICS_ADE/<numéro>.ics`, sans suffixe de chemin, et écarte l'agenda « edt salles spécialisées » d'après son libellé, quel que soit son numéro. Un seul identifiant personnel est connecté automatiquement après validation de l'iCal public ; plusieurs identifiants affichent un choix. La session CAS est fermée **avant** ce choix. L'import des notes reste manuel dans **Notes**, et la saisie manuelle de l'EDT reste dans **Réglages → Profil**. Pour éviter tout blocage, un champ manuel apparaît aussi uniquement si la détection intranet échoue ou ne trouve aucun EDT.
 - Cette session ne sert qu'à l'intranet et au CAS : sur mobile, ADE, Moodle et le webmail refusent explicitement les cookies (`credentials: 'omit'`) ; sur ordinateur, elle est isolée dans une session Electron dont les requêtes de l'app ne peuvent joindre que ces deux serveurs.
-- La page de connexion peut charger d'autres pages https de l'université (authentification renforcée…) ; les requêtes de l'app, elles, restent limitées à l'intranet et au CAS.
-- En quittant l'écran de connexion, notes récupérées ou non, l'app ferme la session auprès du CAS puis efface les cookies. Sur ordinateur, la session n'est jamais écrite sur le disque.
-- La page des notes est lue telle qu'elle s'affiche : si l'intranet change sa présentation, l'import peut s'arrêter. L'app affiche alors une erreur plutôt que de modifier les notes.
+- La page de connexion peut charger d'autres pages https de l'université (authentification renforcée…) ; les requêtes de l'app, elles, restent limitées à l'intranet et au CAS. Après les redirections, la page finale est également vérifiée : seul l'hôte intranet en HTTPS, sans port ni identifiants, est accepté pour lire son contenu.
+- Après chaque lecture et en quittant l'écran de connexion, l'app ferme la session auprès du CAS puis efface les cookies. Sur ordinateur, la session n'est jamais écrite sur le disque.
+- La page des notes est lue telle qu'elle s'affiche : si l'intranet change sa présentation, l'import manuel peut s'arrêter. L'app affiche alors une erreur plutôt que de modifier les notes.
+
+### Déconnexion générale
+
+**Réglages → Déconnexion générale → Se déconnecter de tous les services** retire l'emploi du temps et ses cours, puis déconnecte Moodle, l'intranet et le webmail de l'app. Les notes, devoirs personnels, pense-bête, photo et réglages sont conservés. La clé Moodle n'est pas révoquée sur le serveur ; sa révocation reste proposée séparément dans la carte Moodle.
+
+Le parcours complet a été validé sur Android en `versionCode 12` : détection automatique de l'EDT personnel sans l'agenda des salles spécialisées, absence d'import des notes pendant la configuration, import manuel depuis Notes, puis déconnexion générale et reconnexion.
 
 ### Webmail
 
@@ -249,10 +256,10 @@ Sur ordinateur, le coffre est celui du système : DPAPI sous Windows, KWallet ou
 
 ### Réseau et fichiers
 
-- Les échanges avec ces services passent par HTTPS, et les jetons ne sont envoyés qu'aux serveurs concernés (redirections contrôlées).
+- Les échanges avec ces services passent par HTTPS, et les jetons ne sont envoyés qu'aux serveurs concernés (redirections contrôlées). Le téléchargement `base64` des images inline est limité au webmail : le cookie Zimbra n'est jamais envoyé à l'intranet ou à Moodle.
 - L'app n'intègre ni publicité, ni outil de mesure d'audience.
 - Sur ordinateur, la page de l'app ne peut contacter que ces serveurs, et les programmes, scripts, fichiers Office à macros ou fichiers web actifs (`.exe`, `.sh`, `.docm`, `.svg`, `.html`…) ne sont jamais lancés : leur dossier est affiché. Les noms sont nettoyés des caractères de contrôle et Unicode BiDi.
-- Le cache est effacé au démarrage, puis pour les fichiers de plus d'une heure à chaque retour dans l'app, et à la déconnexion du service concerné. Un bouton permet aussi de le vider.
+- Le cache est effacé au démarrage, puis pour les fichiers de plus d'une heure à chaque retour dans l'app, et à la déconnexion du service concerné. **Réglages → Fichiers temporaires → Nettoyer** supprime seulement les pièces jointes téléchargées et les fichiers en cours d’envoi ; les devoirs, notes, cours, pense-bête, réglages et connexions sont conservés.
 
 ### Limites connues
 

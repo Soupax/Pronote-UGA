@@ -9,6 +9,7 @@ const { netMessage } = require('./network');
 const INTRANET = 'intranet.iut-valence.fr';
 const CAS = 'authentification.univ-grenoble-alpes.fr';
 const HOSTS = [INTRANET, CAS];
+const HOME = `https://${INTRANET}/`;
 const NOTES = `https://${INTRANET}/notes/`;
 const LOGOUT = `https://${CAS}/cas/logout`;
 
@@ -47,9 +48,11 @@ let current = null;
  * Ouvre la page officielle de connexion. Aucun script n'est injecté : la fenêtre se ferme dès que
  * l'intranet est affiché. Renvoie false si l'utilisateur la ferme avant.
  * @param {BrowserWindow | null} parent
+ * @param {'notes' | 'home'} [target]
  * @returns {Promise<boolean>}
  */
-function login(parent) {
+function login(parent, target = 'notes') {
+  if (target !== 'notes' && target !== 'home') throw new Error('page intranet inconnue');
   if (current) {
     current.win.show();
     current.win.focus();
@@ -103,14 +106,17 @@ function login(parent) {
   win.on('closed', () => finish(false));
 
   current = { win, promise, finish };
-  void win.loadURL(NOTES).catch(() => {});
+  void win.loadURL(target === 'home' ? HOME : NOTES).catch(() => {});
   return promise;
 }
 
 const cancel = () => current?.finish(false);
 
-/** Page des notes avec la session ouverte : adresse finale, pour repérer une session expirée. */
-async function notes() {
+/**
+ * Page intranet avec la session ouverte : adresse finale, pour repérer une session expirée.
+ * @param {string} url adresse fixe choisie par le processus principal
+ */
+async function page(url) {
   const s = intranetSession();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -118,9 +124,9 @@ async function notes() {
   const followed = [];
   following.add(followed);
   try {
-    const r = await s.fetch(NOTES, { credentials: 'include', cache: 'no-store', signal: ctrl.signal });
+    const r = await s.fetch(url, { credentials: 'include', cache: 'no-store', signal: ctrl.signal });
     const body = await r.text();
-    return { status: r.status, url: followed.at(-1) ?? NOTES, body };
+    return { status: r.status, url: followed.at(-1) ?? url, body };
   } catch (e) {
     throw new Error(netMessage(e));
   } finally {
@@ -128,6 +134,9 @@ async function notes() {
     following.delete(followed);
   }
 }
+
+const notes = () => page(NOTES);
+const home = () => page(HOME);
 
 /** Ferme la session de l'université, puis efface les cookies. */
 async function logout() {
@@ -139,4 +148,4 @@ async function logout() {
   await s.clearStorageData();
 }
 
-module.exports = { login, cancel, notes, logout };
+module.exports = { login, cancel, notes, home, logout };

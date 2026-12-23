@@ -133,6 +133,6 @@ const s = StyleSheet.create({
   logoBox: { width: 132, height: 132, alignItems: 'center', justifyContent: 'center' },
   circle: { position: 'absolute', width: 132, height: 132, borderRadius: 66, backgroundColor: BOOT.splash },
   mark: { width: 200, height: 200 },
-  word: { marginTop: 26, color: BOOT.splash, fontSize: 34, fontWeight: '800', letterSpacing: 3 },
+  word: { marginTop: 26, color: BOOT.splash, fontSize: 34, fontWeight: '900', letterSpacing: 3 },
   dot: { marginTop: 20, width: 10, height: 10, borderRadius: 5, backgroundColor: BOOT.splash },
 });

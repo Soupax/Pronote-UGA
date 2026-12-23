@@ -143,8 +143,13 @@ function serveApp() {
 function hardenSessions() {
   const ses = session.defaultSession;
   const devOrigins = DEV_URL ? [ORIGIN, ORIGIN.replace(/^http/, 'ws')] : [];
-  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) =>
-    callback({ cancel: !devOrigins.some((o) => details.url.startsWith(`${o}/`)) }));
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) => {
+    const dev = devOrigins.some((o) => details.url.startsWith(`${o}/`));
+    // Images https des mails HTML (choix assumé, documenté dans AGENTS.md) : seules les
+    // images passent ; scripts, fetch, websockets et navigations restent bloqués.
+    const mailImage = details.resourceType === 'image' && details.url.startsWith('https://');
+    callback({ cancel: !(dev || mailImage) });
+  });
   ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'clipboard-sanitized-write'));
   ses.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write');
   // Correcteur du système sous Windows ; sous Linux il faudrait télécharger un dictionnaire.
@@ -377,10 +382,14 @@ function registerIpc() {
   listen('moodle-cancel', () => cancelLogin());
   handle('md5', (value) => md5(text(value, 1000)));
 
-  // Intranet : adresses fixées ici, la page ne choisit rien.
-  handle('intranet-login', () => intranet.login(win));
+  // Intranet : adresses fixées ici, la page ne choisit que « notes » ou « home ».
+  handle('intranet-login', (target) => {
+    if (target !== undefined && target !== 'notes' && target !== 'home') throw new Error('page intranet inconnue');
+    return intranet.login(win, target);
+  });
   listen('intranet-cancel', () => intranet.cancel());
   handle('intranet-notes', () => intranet.notes());
+  handle('intranet-home', () => intranet.home());
   handle('intranet-logout', () => intranet.logout());
 
   listen('notify', (n) => system.notify({ id: text(n?.id, 100), title: text(n?.title, 500), body: text(n?.body, 5000), open: n?.open }, (open) => {

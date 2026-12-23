@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Month } from '@/components/month';
 import {
   DayLessons, Empty, Header, HomeworkRow, PronoteSelector, PronoteWidget, RefreshBtn, type IconName,
 } from '@/components/ui';
@@ -35,17 +36,19 @@ export default function Home() {
   const dark = useDark();
   const wide = useWide();
   const {
-    lessons, homework, grades, memo, today, now, syncing, syncError, syncedAt, refresh, set, wantMoodle, clearWantMoodle,
+    lessons, homework, grades, memo, settings, today, now, syncing, syncErrors, syncedAt, refresh, set, wantMoodle, clearWantMoodle,
   } = useStore();
 
   const [editingMemo, setEditingMemo] = useState(false);
   const [draftMemo, setDraftMemo] = useState(memo);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const handleHomePress = () => {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     setPickedDay(null);
+    setCalendarOpen(false);
     void refresh();
   };
 
@@ -65,6 +68,7 @@ export default function Home() {
     () => lessons.filter((l) => dayKey(l.start) === shownDay),
     [lessons, shownDay],
   );
+  const marked = useMemo(() => new Set(lessons.map((l) => dayKey(l.start))), [lessons]);
 
   // Avance / recule au prochain jour ouvré (ou au jour avec cours).
   const stepDay = (delta: number) => {
@@ -75,6 +79,12 @@ export default function Home() {
       k = addDays(k, delta);
     }
     setPickedDay(k === defaultDay ? null : k);
+    setCalendarOpen(false);
+  };
+
+  const pickDay = (k: string) => {
+    setPickedDay(k === defaultDay ? null : k);
+    setCalendarOpen(false);
   };
 
   // Devoirs des 14 prochains jours (groupés par date d'échéance comme sur l'accueil Pronote).
@@ -150,6 +160,7 @@ export default function Home() {
         title="Travail à faire pour les prochains jours"
         onMore={() => router.navigate('/devoirs')}
         watermark="pencil-outline">
+        {syncErrors.moodle ? <Text style={s.widgetError}>{syncErrors.moodle}</Text> : null}
         {homeworkGroups.length ? (
           homeworkGroups.map(([due, items]) => {
             const late = due < today;
@@ -182,15 +193,21 @@ export default function Home() {
   const timetableWidget = (
     <View style={wide && s.roundedCard}>
       <PronoteWidget onMore={() => router.navigate('/edt')} watermark="calendar-outline">
+        {syncErrors.ade ? <Text style={s.widgetError}>{syncErrors.ade}</Text> : null}
         <View style={{ paddingHorizontal: 16, gap: 8, marginBottom: 6 }}>
           <PronoteSelector
             compact
             label={pronoteDay(shownDay)}
             onPrev={() => stepDay(-1)}
             onNext={() => stepDay(1)}
-            onPress={() => setPickedDay(null)}
+            onPress={() => setCalendarOpen((v) => !v)}
           />
           <Text style={s.weekLabel}>Semaine {isoWeek(shownDay)}</Text>
+          {calendarOpen ? (
+            <View style={s.calendarWrap}>
+              <Month key={shownDay} value={shownDay} marked={marked} onChange={pickDay} />
+            </View>
+          ) : null}
         </View>
         {dayLessons.length ? (
           <DayLessons lessons={dayLessons} now={now} />
@@ -295,8 +312,7 @@ export default function Home() {
         ref={scrollRef}
         contentContainerStyle={[s.scroll, wide && { padding: 18, gap: 16 }, wide && page(1180)]}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refresh} colors={[C.green]} tintColor={C.green} />}>
-        {syncError ? <Text style={s.error}>{syncError}</Text> : null}
-        {penseBete}
+        {settings.showMemo ? penseBete : null}
         {wide ? (
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
             <View style={{ flex: 1, gap: 16 }}>{workWidget}{servicesWidget}</View>
@@ -319,7 +335,7 @@ export default function Home() {
 const useStyles = makeStyles((C) => ({
   scroll: { gap: 12, paddingTop: 2 },
   roundedCard: { borderRadius: 10, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  error: { color: C.red, backgroundColor: C.redSoft, padding: 12, marginHorizontal: 12, borderRadius: 6 },
+  widgetError: { color: C.red, backgroundColor: C.redSoft, paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8 },
 
   memo: {
     backgroundColor: C.memoBg,
@@ -364,6 +380,7 @@ const useStyles = makeStyles((C) => ({
   dueRibbonText: { color: C.pillText, fontSize: 14.5 },
 
   weekLabel: { textAlign: 'center', fontSize: 14.5, fontWeight: '600', color: C.text, marginTop: 2 },
+  calendarWrap: { width: '100%', maxWidth: 360, alignSelf: 'center', paddingTop: 4 },
 
   gradeRow: {
     flexDirection: 'row',

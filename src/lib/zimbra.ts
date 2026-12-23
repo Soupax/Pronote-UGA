@@ -1,5 +1,9 @@
 import { http } from './http';
 import { sanitizeMailHtml } from './html-mail';
+import {
+  normalizeContentId, outgoingContentIds, outgoingImageMimeType, sanitizeOutgoingHtml,
+  validOutgoingInlineImage, type OutgoingInlineImage,
+} from './outgoing-html';
 
 export const MAIL_HOST = 'https://webmail.etu.univ-grenoble-alpes.fr';
 export const MAIL_DOMAIN = 'etu.univ-grenoble-alpes.fr';
@@ -93,6 +97,8 @@ export function toSummary(m: Json, sent: boolean): MailSummary {
 }
 
 export type Attachment = { part: string; filename: string; mimetype: string };
+/** Image inline du corps (logo de signature…) : référencée en `cid:` dans le HTML. */
+export type InlineImage = { cid: string; part: string; mimetype: string };
 export type Mail = {
   id: string; mid: string; subject: string; date: number; from?: Address; replyTo?: Address; to: Address[];
   /** Texte brut de repli (toujours présent). */
@@ -100,6 +106,7 @@ export type Mail = {
   /** Version HTML assainie, vide si le mail n'a pas de partie HTML. Rendu sans JavaScript. */
   html: string;
   attachments: Attachment[];
+  inline: InlineImage[];
 };
 
 const ENTITIES: Record<string, string> = {
@@ -140,11 +147,15 @@ export function toMail(m: Json): Mail {
   let plain = '';
   let html = '';
   const attachments: Attachment[] = [];
+  const inline: InlineImage[] = [];
   const walk = (p: Json) => {
     const content = typeof p.content === 'string' ? p.content : p.content?._content ?? '';
-    // Seules les images du corps (logos de signature) sont masquées : Apple Mail joint aussi des PDF « inline ».
+    // Images du corps (logos de signature) : référencées en cid: dans le HTML, résolues
+    // en data: URL à l'affichage — et jamais listées comme pièces jointes (Apple Mail
+    // joint aussi des PDF « inline », qui restent des pièces jointes).
     const decor = p.cd === 'inline' && p.ci && /^image\//i.test(p.ct ?? '');
-    if (p.filename && !decor) attachments.push({ part: p.part, filename: p.filename, mimetype: p.ct ?? '' });
+    if (decor) inline.push({ cid: String(p.ci).replace(/^<|>$/g, ''), part: p.part, mimetype: p.ct ?? 'image/png' });
+    else if (p.filename) attachments.push({ part: p.part, filename: p.filename, mimetype: p.ct ?? '' });
     else if (p.body && content) {
       if (p.ct === 'text/html') html += content;
       else plain += content;
@@ -164,6 +175,7 @@ export function toMail(m: Json): Mail {
     text: plain.trim() || htmlToText(html) || '(message vide)',
     html: sanitizeMailHtml(html),
     attachments,
+    inline,
   };
 }
 
@@ -173,7 +185,14 @@ export function parseRecipients(input: string): string[] | null {
   return list.length && list.every((x) => /^[^@<>]+@[^@<>]+\.[^@<>.]+$/.test(x)) ? list : null;
 }
 
-export type Draft = { to: string[]; subject: string; text: string; aids?: string[]; reply?: { id: string; mid: string } };
+export type Draft = {
+  to: string[]; subject: string; text: string;
+  /** Version HTML assainie à nouveau dans draftBody ; absente pour un envoi texte simple. */
+  html?: string;
+  /** Images inline du message cité, rattachées à ses parties MIME existantes. */
+  inline?: OutgoingInlineImage[];
+  aids?: string[]; reply?: { id: string; mid: string };
+};
 
 /** Réponse de l'envoi de fichier : « 200,'null',[{"aid":…}] ». */
 export function readUpload(body: string): string {
@@ -191,12 +210,36 @@ export function readUpload(body: string): string {
   return aid;
 }
 
-export const draftBody = (from: string, d: Draft): Json => ({
-  m: {
+export const draftBody = (from: string, d: Draft): Json => {
+  const m: Json = {
     ...(d.reply ? { origid: d.reply.id, rt: 'r', ...(d.reply.mid ? { irt: { _content: d.reply.mid } } : {}) } : {}),
     e: [{ t: 'f', a: from }, ...d.to.map((a) => ({ t: 't', a }))],
     su: { _content: d.subject },
-    mp: [{ ct: 'text/plain', content: { _content: d.text } }],
-    ...(d.aids?.length ? { attach: { aid: d.aids.join(',') } } : {}),
-  },
-});
+  };
+  const plain = { ct: 'text/plain', content: { _content: d.text } };
+  if (!d.html) {
+    m.mp = [plain];
+  } else {
+    if (d.inline?.length && !d.reply) throw new Error('images inline sans message d’origine');
+    const mid = d.reply ? String(d.reply.id) : '';
+    if (d.inline?.length && !/^\d+$/.test(mid)) throw new Error('identifiant du message d’origine invalide');
+    const inline = (d.inline ?? []).flatMap((image) => {
+      if (!validOutgoingInlineImage(image)) return [];
+      const cid = normalizeContentId(image.cid);
+      const mimetype = outgoingImageMimeType(image.mimetype);
+      return [{
+        ct: mimetype, ci: cid, cd: 'inline',
+        // Attache une partie du message original, sans télécharger ni exposer la session.
+        attach: { mp: { mid, part: image.part } },
+      }];
+    });
+    const fragment = sanitizeOutgoingHtml(d.html, outgoingContentIds(d.inline ?? []));
+    const html = `<html><body style="margin:0;padding:0">${fragment}</body></html>`;
+    const htmlPart = { ct: 'text/html', content: { _content: html } };
+    const rich = inline.length ? { ct: 'multipart/related', mp: [htmlPart, ...inline] } : htmlPart;
+    // RFC 1341 : les versions sont rangées de la moins à la plus riche.
+    m.mp = [{ ct: 'multipart/alternative', mp: [plain, rich] }];
+  }
+  if (d.aids?.length) m.attach = { aid: d.aids.join(',') };
+  return { m };
+};

@@ -4,14 +4,18 @@ import type { Grade } from './types';
 
 export const INTRANET_HOST = 'intranet.iut-valence.fr';
 export const CAS_HOST = 'authentification.univ-grenoble-alpes.fr';
+export const HOME_URL = `https://${INTRANET_HOST}/`;
 export const NOTES_URL = `https://${INTRANET_HOST}/notes/`;
 export const CAS_LOGOUT = `https://${CAS_HOST}/cas/logout`;
 
-/** Nom d'hôte en minuscules d'une URL HTTPS sans identifiants, ou '' si invalide. */
+/** Configuration transmise à l'écran intranet pour terminer la connexion de l'app. */
+export type IntranetSetup = { thenMoodle: boolean; name: string; lastName: string };
+
+/** Nom d'hôte en minuscules d'une URL HTTPS sans port ni identifiants, ou '' si invalide. */
 export function hostOf(url: string): string {
   try {
     const u = new URL(url);
-    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    if (u.protocol !== 'https:' || u.port || u.username || u.password) return '';
     return u.hostname.toLowerCase();
   } catch {
     return '';
@@ -23,6 +27,13 @@ export class IntranetSessionError extends Error {
   constructor() {
     super('connexion à l’intranet non aboutie, réessaie');
   }
+}
+
+/** Vérifie la page finale après redirections, sans jamais journaliser son URL. */
+export function validateIntranetPageUrl(url: string): void {
+  const host = hostOf(url);
+  if (host === CAS_HOST) throw new IntranetSessionError();
+  if (host !== INTRANET_HOST) throw new Error('adresse de l’intranet non autorisée');
 }
 
 export type Column = { label: string; value: number | null; outOf: number | null };
