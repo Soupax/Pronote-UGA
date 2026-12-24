@@ -34,14 +34,14 @@ function allowedUrl(url, hosts = Object.values(HOSTS)) {
 }
 
 /**
- * Nom d'hôte en minuscules d'une adresse HTTPS valide sans identifiants, ou '' si invalide.
+ * Nom d'hôte en minuscules d'une adresse HTTPS valide sans port ni identifiants, ou '' si invalide.
  * @param {unknown} url
  */
 function hostOf(url) {
   if (typeof url !== 'string') return '';
   try {
     const u = new URL(url);
-    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    if (u.protocol !== 'https:' || u.port || u.username || u.password) return '';
     return u.hostname.toLowerCase();
   } catch {
     return '';

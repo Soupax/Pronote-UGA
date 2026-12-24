@@ -13,7 +13,8 @@ description: >-
 
 Avant tout build, vérifier que les 3 fichiers suivants portent la **même version** `X.Y.Z` :
 
-- `app.json` → `expo.version` **et** incrémenter `expo.android.versionCode` (entier strictement croissant pour Android).
+- `app.json` → `expo.version`, incrémenter `expo.android.versionCode` pour chaque APK **et** `expo.ios.buildNumber` pour chaque IPA.
+- `android/app/build.gradle` (local, ignoré par Git) → aligner `versionCode` et `versionName` sur `app.json`.
 - `package.json` → `version`.
 - `desktop/package.json` → `version`.
 
@@ -48,7 +49,17 @@ Ce script :
 - construit sous `dist/desktop/` l'AppImage Linux et/ou l'installateur Windows NSIS (via un préfixe Wine isolé `~/.cache/pronote-uga-build/wine`, sans toucher `~/.wine`) ;
 - génère les fichiers `.sha256` correspondants.
 
-## 4. Publier ou nettoyer une release (GitLab et GitHub)
+## 4. Construire l'APK Android (ARM uniquement)
+
+Après avoir aligné les versions et incrémenté `versionCode` dans `app.json` **et** `android/app/build.gradle` :
+
+```bash
+npm run android:build
+```
+
+Le script impose `armeabi-v7a,arm64-v8a`, refuse tout autre binaire dans l'APK, vérifie `versionCode`/`versionName` avec `aapt`, puis produit `dist/pronote-uga-<version>.apk` et son `.sha256`. Ne pas installer l'APK sans autorisation explicite de l'utilisateur.
+
+## 5. Publier ou nettoyer une release (GitLab et GitHub)
 
 - **GitLab** (interactive — le jeton GitLab portée `api` est saisi au prompt sans affichage) :
   ```bash

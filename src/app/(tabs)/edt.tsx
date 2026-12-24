@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DayPager } from '@/components/day-pager';
@@ -6,6 +7,7 @@ import { Month } from '@/components/month';
 import { DayLessons, Empty, Fab, Header, IconBtn, PronoteSelector, RefreshBtn } from '@/components/ui';
 import { WeekView } from '@/components/week-view';
 import { addDays, dayKey, fromKey, isoWeek, longDay, mondayOf, pronoteDay, pronoteWeekRange } from '@/lib/dates';
+import { readHomeEdtRequest } from '@/lib/edt-navigation';
 import { useWide } from '@/lib/layout';
 import { useArrowKeys } from '@/lib/use-keys';
 import { useStore } from '@/store';
@@ -20,6 +22,17 @@ export default function Timetable() {
   const { lessons, today, now, syncing, syncErrors, refresh } = useStore();
   const [picked, setDay] = useState<string | null>(null); // null : aujourd'hui, même après minuit
   const [open, setOpen] = useState(false);
+  const params = useLocalSearchParams<{ date?: string; from?: string }>();
+  const { fromHome, day: requestedDay } = readHomeEdtRequest(params);
+
+  // « Tout voir » transmet le jour de l'accueil une seule fois. Effacer les paramètres
+  // permet de demander à nouveau le même jour après l'avoir changé dans l'EDT.
+  useEffect(() => {
+    if (!fromHome) return;
+    if (requestedDay) setDay(requestedDay === today ? null : requestedDay);
+    setOpen(false);
+    router.setParams({ date: undefined, from: undefined });
+  }, [fromHome, requestedDay, today]);
 
   const byDay = useMemo(() => {
     const m = new Map<string, typeof lessons>();

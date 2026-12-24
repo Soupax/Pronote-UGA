@@ -1,6 +1,8 @@
 import { Document, Element, Text, isTag, type ChildNode, type ParentNode } from 'domhandler';
 import { DomUtils, ElementType, parseDocument } from 'htmlparser2';
 
+import { matrixImageMimeType } from './html-mail';
+
 /**
  * HTML destiné à un destinataire externe : contrairement à l'affichage local, il ne
  * bénéficie ni de la CSP de l'app ni d'une WebView sans JavaScript. On parse donc le
@@ -171,8 +173,7 @@ export type OutgoingInlineImage = { cid: string; part: string; mimetype: string 
 
 /** Seules les images matricielles peuvent être relayées en inline chez un tiers. */
 export function outgoingImageMimeType(value: string): string {
-  const mimetype = value.split(';', 1)[0].trim().toLowerCase();
-  return /^image\/(?:png|jpe?g|gif|webp)$/.test(mimetype) ? mimetype : '';
+  return matrixImageMimeType(value);
 }
 
 export function validOutgoingInlineImage(image: OutgoingInlineImage): boolean {

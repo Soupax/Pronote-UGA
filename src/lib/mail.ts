@@ -1,5 +1,5 @@
 import { purgeCache } from './cache';
-import { restoreMailImagesForDisplay } from './html-mail';
+import { resolveMailInlineImages, restoreMailImagesForDisplay } from './html-mail';
 import { downloadInlineImage } from './mail-images';
 import { canLock, clear, clearLocked, clearSecret, loadLocked, loadSecret, saveLocked, saveSecret } from './storage';
 import {
@@ -179,23 +179,17 @@ export function displayMailHtml(m: Mail): string {
 }
 
 /**
- * HTML prêt à afficher : les références `cid:` des images inline sont remplacées par des
- * data: URL téléchargées avec la session du webmail. Une image illisible est laissée
- * telle quelle (icône cassée) sans faire échouer le mail.
+ * HTML prêt à afficher : les `cid:` sont remplacés séquentiellement par des data: URL
+ * matricielles plafonnées, puis le HTML est réassainit après insertion. Une image
+ * illisible ou trop volumineuse garde sa référence cid: sans faire échouer le mail.
  */
 export async function resolveInlineImages(m: Mail): Promise<string> {
-  let html = displayMailHtml(m);
+  const html = displayMailHtml(m);
   if (!html || m.inline.length === 0) return html;
-  await Promise.all(m.inline.map(async (img) => {
-    try {
-      const { url, headers } = await attachmentRequest(m.id, img.part);
-      const src = await downloadInlineImage(url, headers, img.mimetype, img.part);
-      html = html.split(`cid:${img.cid}`).join(src).split(`cid:<${img.cid}>`).join(src);
-    } catch {
-      // image injoignable : on garde la référence cid:, le reste du mail s'affiche.
-    }
-  }));
-  return html;
+  return resolveMailInlineImages(html, m.inline, async (img, mimetype, maxBytes) => {
+    const { url, headers } = await attachmentRequest(m.id, img.part);
+    return downloadInlineImage(url, headers, mimetype, img.part, maxBytes);
+  });
 }
 
 export const trashMail = (id: string) => request('MsgAction', { action: { id, op: 'trash' } });

@@ -16,7 +16,7 @@ export type Bridge = {
     set(key: string, value: string): void;
     clear(key: string): Promise<void>;
   };
-  fetch(req: { url: string; method?: string; headers?: Record<string, string>; body?: string; base64?: boolean }): Promise<{ status: number; body: string; base64?: boolean }>;
+  fetch(req: { url: string; method?: string; headers?: Record<string, string>; body?: string; base64?: boolean; maxBytes?: number }): Promise<{ status: number; body: string; base64?: boolean }>;
   /** `risky` : programme montré dans son dossier sans être lancé ; `noapp` : aucune application pour l'ouvrir. */
   openFile(req: { folder: 'moodle' | 'mail'; name: string; url: string; headers?: Record<string, string> }): Promise<'opened' | 'risky' | 'noapp'>;
   upload(req: { url: string; headers: Record<string, string>; name: string; type?: string; data: ArrayBuffer }): Promise<{ status: number; body: string }>;

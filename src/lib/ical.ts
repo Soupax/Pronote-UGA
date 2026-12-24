@@ -9,7 +9,6 @@ type RawEvent = {
   summary: string;
   location: string;
   description: string;
-  categories: string;
 };
 
 function readEvents(text: string): RawEvent[] {
@@ -26,7 +25,6 @@ function readEvents(text: string): RawEvent[] {
         summary: ev.summary ?? '',
         location: ev.location ?? '',
         description: ev.description ?? '',
-        categories: String(v.getFirstPropertyValue('categories') ?? ''),
       },
     ];
   });
@@ -41,16 +39,50 @@ const isTeacher = (l: string) => /^[A-ZÀ-Þ][A-ZÀ-Þ' -]+$/.test(l) && l.inclu
 const ALIAS: Record<string, string> = { RC01: 'R116', RC03: 'R215' };
 export const canonCode = (code: string) => ALIAS[code] ?? code;
 
+const normCode = (code: string) => canonCode(code.replace(/\s/g, '').toUpperCase().replace(/É/g, 'E'));
+const FIRST_CODE = /^(RC?\s?\d{2,3}|SA[EÉ]\s?\d{2})/i;
+const NEXT_CODE = /^\s*(?:et|&|,|;|\/|\+|-)?\s*(RC?\s?\d{2,3}|SA[EÉ]\s?\d{2})/i;
+// Un numéro nu hérite du préfixe SAE (« SAE14 et 15 »), jamais après un tiret :
+// « R107 - 12 groupes » doit rester un intitulé, pas une liste de codes.
+const NEXT_SAE_NUMBER = /^\s*(?:et|&|,|;|\/|\+)\s*(\d{2})(?!\d)/i;
+
+function summaryCodes(summary: string) {
+  const codes: string[] = [];
+  let rest = summary.trim();
+  const first = rest.match(FIRST_CODE);
+  if (first) {
+    codes.push(normCode(first[1]));
+    rest = rest.slice(first[0].length);
+    for (;;) {
+      const next = rest.match(NEXT_CODE);
+      if (next) {
+        codes.push(normCode(next[1]));
+        rest = rest.slice(next[0].length);
+        continue;
+      }
+      const bare = codes[codes.length - 1].startsWith('SAE') ? rest.match(NEXT_SAE_NUMBER) : null;
+      if (bare) {
+        codes.push(`SAE${bare[1]}`);
+        rest = rest.slice(bare[0].length);
+        continue;
+      }
+      break;
+    }
+    rest = rest.replace(/^\s*-\s*/, '');
+  }
+  return { codes, rest };
+}
+
 export function parseSummary(summary: string) {
-  const m = summary.match(/^\s*(RC?\s?\d{2,3}|SA[EÉ]\s?\d{2})\s*(?:-\s*)?(.*)$/i);
-  const code = canonCode(m ? m[1].replace(/\s/g, '').toUpperCase().replace('É', 'E') : '');
-  let rest = m ? m[2].trim() : summary.trim();
+  const { codes, rest: initialRest } = summaryCodes(summary);
+  let rest = initialRest;
+  const code = codes[0] ?? '';
 
   let kind: LessonKind = 'Cours';
   const details: string[] = [];
-  if (/examen|soutenance|tiers[ -]?temps/i.test(rest)) {
+  if (/examen|soutenance|tiers[ -]?temps|rattrapages?/i.test(rest)) {
     kind = 'Examen';
-    for (const r of [/\(?tiers[ -]?temps\)?/i, /soutenances?/i, /examen/i]) {
+    for (const r of [/\(?tiers[ -]?temps\)?/i, /soutenances?/i, /examen/i, /rattrapages?/i]) {
       const hit = rest.match(r);
       if (hit) {
         const word = hit[0].replace(/[()]/g, '').toLowerCase();
@@ -65,6 +97,8 @@ export function parseSummary(summary: string) {
       rest = rest.slice(0, k.index);
     }
   }
+  // La suppression d'un mot-clé peut laisser deux séparateurs successifs (« - - »).
+  rest = rest.replace(/(?:\s*-\s*){2,}/g, ' - ');
   rest = rest.replace(/[\s-]+$/, '').replace(/^[\s-]+/, '').replace(/\s+/g, ' ');
   if (code) {
     // « Maths - QCM Logs » : la matière puis une précision.
@@ -72,9 +106,13 @@ export function parseSummary(summary: string) {
     if (parts.length > 1) details.unshift(...parts.splice(1));
     rest = parts[0];
   }
-  const label = code.startsWith('SAE') ? `SAÉ ${code.slice(3)}` : code;
+  const label = codes.length && codes.every((c) => c.startsWith('SAE'))
+    ? `SAÉ ${codes.map((c) => c.slice(3)).join(' et ')}`
+    : codes.map((c) => (c.startsWith('SAE') ? `SAÉ ${c.slice(3)}` : c)).join(' et ');
+  // Le nom et les précisions restent ceux d'ADE ; les badges sont simplement séparés du titre.
+  if (codes.length > 1 && rest) details.unshift(label);
   const subject = rest || label || 'Cours';
-  return { code, subject, kind, detail: details.join(' · ') };
+  return { code, codes, subject, kind, detail: details.join(' · ') };
 }
 
 export function cleanRoom(location: string): string {

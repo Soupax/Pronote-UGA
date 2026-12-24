@@ -30,15 +30,15 @@ function Screens() {
           <Stack.Screen name="note" />
           <Stack.Screen name="coefs" />
           <Stack.Screen name="reglages" />
-          <Stack.Screen name="licence" />
           <Stack.Screen name="moodle" />
           <Stack.Screen name="cours/[id]" />
           <Stack.Screen name="mail/index" />
           <Stack.Screen name="mail/[id]" />
           <Stack.Screen name="mail/ecrire" />
         </Stack.Protected>
-        {/* Unique et accessible avant/après configuration, sans dupliquer le nom dans les gardes. */}
+        {/* Routes uniques accessibles avant/après configuration, sans doublon dans les gardes. */}
         <Stack.Screen name="intranet" />
+        <Stack.Screen name="licence" />
       </Stack>
     </Frame>
   );

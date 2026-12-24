@@ -3,7 +3,7 @@
 const { app, BrowserWindow, session } = require('electron');
 
 const { allowedUrl, hostOf, openExternalUrl } = require('./config');
-const { netMessage } = require('./network');
+const { netMessage, readText } = require('./network');
 
 /** Notes de l'intranet de l'IUT, après connexion par le CAS de l'université. */
 const INTRANET = 'intranet.iut-valence.fr';
@@ -125,7 +125,7 @@ async function page(url) {
   following.add(followed);
   try {
     const r = await s.fetch(url, { credentials: 'include', cache: 'no-store', signal: ctrl.signal });
-    const body = await r.text();
+    const body = await readText(r);
     return { status: r.status, url: followed.at(-1) ?? url, body };
   } catch (e) {
     throw new Error(netMessage(e));
@@ -143,7 +143,7 @@ async function logout() {
   const s = intranetSession();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10000);
-  await s.fetch(LOGOUT, { credentials: 'include', signal: ctrl.signal }).then((r) => r.arrayBuffer()).catch(() => {});
+  await s.fetch(LOGOUT, { credentials: 'include', signal: ctrl.signal }).then((r) => readText(r)).catch(() => {});
   clearTimeout(timer);
   await s.clearStorageData();
 }

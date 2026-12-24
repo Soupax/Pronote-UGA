@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
 import { router } from 'expo-router';
 
 import { Logo } from '@/components/logo';
 import { Button, Field, Header } from '@/components/ui';
 import { page } from '@/lib/layout';
 import { useStore } from '@/store';
-import { useTheme } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 export default function Welcome() {
   const C = useTheme();
+  const s = useStyles();
   const { settings, moodleToken, prepareIntranet } = useStore();
   const [first, setFirst] = useState(settings.name);
   const [last, setLast] = useState(settings.lastName);
@@ -43,7 +44,19 @@ export default function Welcome() {
           onPress={startIntranet}
         />
         {error ? <Text style={{ color: C.red }}>{error}</Text> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Licence"
+          onPress={() => router.push('/licence')}
+          style={s.licence}>
+          <Text style={s.licenceText}>LICENCE</Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
+
+const useStyles = makeStyles((C) => ({
+  licence: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 12, marginTop: 4 },
+  licenceText: { color: C.muted, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
+}));

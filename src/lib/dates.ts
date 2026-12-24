@@ -15,6 +15,16 @@ export const addDays = (k: string, n: number): string => {
   return dayKey(d);
 };
 
+/** Jour marqué le plus proche dans la direction demandée, `from` exclu ; null s'il n'y en a aucun. */
+export const nextMarkedDay = (from: string, delta: -1 | 1, marked: ReadonlySet<string>): string | null => {
+  let best: string | null = null;
+  for (const day of marked) {
+    if (delta === 1 ? day <= from : day >= from) continue;
+    if (best === null || (delta === 1 ? day < best : day > best)) best = day;
+  }
+  return best;
+};
+
 /** Lundi de la semaine contenant ce jour. */
 export const mondayOf = (k: string): string => addDays(k, -((fromKey(k).getDay() + 6) % 7));
 

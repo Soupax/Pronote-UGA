@@ -4,7 +4,8 @@ export type Lesson = {
   uid: string;
   start: number; // ms
   end: number;
-  code: string; // ex. R107, SAE12
+  code: string; // premier code, identifiant stable : ex. R107, SAE12
+  codes?: string[]; // tous les codes de l'événement, pour les intitulés multi-codes
   subject: string; // ex. Programmation
   fullName: string;
   kind: LessonKind;

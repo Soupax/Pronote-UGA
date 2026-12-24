@@ -22,18 +22,20 @@ function init() {
   const backend = process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system';
   encrypted = safeStorage.isEncryptionAvailable() && backend !== 'basic_text' && backend !== 'unknown';
   if (!encrypted) return;
-  /** @type {Record<string, string>} */
-  let stored = {};
+  /** @type {unknown} */
+  let stored;
   try {
     stored = JSON.parse(fs.readFileSync(file(), 'utf8'));
   } catch {
-    return; // premier lancement
+    return; // premier lancement ou JSON illisible
   }
-  for (const [key, value] of Object.entries(stored)) {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
+  for (const [key, value] of Object.entries(/** @type {Record<string, unknown>} */ (stored))) {
+    if (typeof value !== 'string') continue;
     try {
       values.set(key, safeStorage.decryptString(Buffer.from(value, 'base64')));
     } catch {
-      // Chiffré par une autre session ou un autre ordinateur : ignoré.
+      // Entrée invalide ou chiffrée par une autre session / un autre ordinateur : ignorée.
     }
   }
 }

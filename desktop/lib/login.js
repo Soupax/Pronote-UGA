@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, session } = require('electron');
 
 const { HOSTS, hostOf, openExternalUrl } = require('./config');
+const { readText } = require('./network');
 
 /** Page officielle de connexion de l'app mobile Moodle. */
 const LAUNCH = `https://${HOSTS.moodle}/admin/tool/mobile/launch.php?`;
@@ -62,7 +63,7 @@ function moodleLogin(parent, url) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 4000);
         try {
-          await ses.fetch(CAS_LOGOUT, { credentials: 'include', signal: ctrl.signal }).then((r) => r.arrayBuffer()).catch(() => {});
+          await ses.fetch(CAS_LOGOUT, { credentials: 'include', signal: ctrl.signal }).then((r) => readText(r)).catch(() => {});
         } finally {
           clearTimeout(timer);
           await ses.clearStorageData().catch(() => {});

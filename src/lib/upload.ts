@@ -1,6 +1,7 @@
 import { File, UploadType } from 'expo-file-system';
 
 import { newCacheDir } from './cache';
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE } from './file-limits';
 import { uploadRequest } from './mail';
 import { readUpload } from './zimbra';
 
@@ -8,6 +9,7 @@ export type PickedFile = { uri: string; name: string; size?: number; mimeType?: 
 
 /** Dépose le fichier sur le serveur de mail et renvoie son identifiant. */
 export async function uploadFile(f: PickedFile): Promise<string> {
+  if (f.size !== undefined && f.size > MAX_UPLOAD_BYTES) throw new Error(UPLOAD_TOO_LARGE);
   const { url, headers } = await uploadRequest();
   // Copie sous son vrai nom : c'est celui que verra le destinataire.
   const dir = newCacheDir('envoi');
@@ -18,6 +20,9 @@ export async function uploadFile(f: PickedFile): Promise<string> {
     } catch {
       throw new Error('fichier illisible, choisis-le à nouveau');
     }
+    const bytes = copy.info().size;
+    if (bytes == null) throw new Error('fichier illisible, choisis-le à nouveau');
+    if (bytes > MAX_UPLOAD_BYTES) throw new Error(UPLOAD_TOO_LARGE);
     let r;
     try {
       r = await copy.upload(url, {

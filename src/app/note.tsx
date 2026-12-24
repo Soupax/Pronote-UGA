@@ -18,7 +18,7 @@ export default function GradeForm() {
   const C = useTheme();
   const { grades, today, set } = useStore();
   const goBack = useGoBack();
-  const subjects = useSubjects();
+  const subjects = useSubjects(true);
   const old = grades.find((g) => g.id === id);
   const [subject, setSubject] = useState<Subject | null>(old ? { code: old.code, subject: old.subject } : subjects.find((x) => x.code === code) ?? null);
   const [title, setTitle] = useState(old?.title ?? '');
@@ -43,7 +43,7 @@ export default function GradeForm() {
 
   return (
     <FormScreen title={old ? 'Modifier la note' : 'Nouvelle note'} error={error}>
-      <SubjectPicker value={subject} onChange={setSubject} />
+      <SubjectPicker official value={subject} onChange={setSubject} />
       <Field label="Intitulé (facultatif)" value={title} onChangeText={setTitle} placeholder="Ex. Contrôle TD" />
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}><Field label="Note" value={value} onChangeText={setValue} keyboardType="decimal-pad" editable={!imported} /></View>

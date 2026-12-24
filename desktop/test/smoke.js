@@ -69,7 +69,19 @@ function check(name, ok, detail = '') {
     try { await window.pronote.fetch({ url: 'https://example.com/x.png', base64: true }); return 'accepté'; }
     catch { return 'refusé'; }
   });
-  check('http base64 : hôte hors liste refusé', b64 === 'refusé');
+  const b64Limits = await page.evaluate(async () => {
+    const messages = [];
+    for (const maxBytes of [0, 10 * 1024 * 1024 + 1]) {
+      try { await window.pronote.fetch({ url: 'https://example.com/x.png', base64: true, maxBytes }); messages.push('accepté'); }
+      catch (e) { messages.push(String(e.message ?? e)); }
+    }
+    return messages;
+  });
+  check(
+    'http base64 : hôte hors liste et plafonds invalides refusés',
+    b64 === 'refusé' && b64Limits.every((m) => m.includes('limite de téléchargement invalide')),
+    JSON.stringify({ b64, b64Limits }),
+  );
   const b64Cookie = await page.evaluate(async () => {
     const tries = ['https://intranet.iut-valence.fr/x.png', 'https://cours.univ-grenoble-alpes.fr/x.png']
       .map((url) => window.pronote.fetch({ url, base64: true, headers: { Cookie: 'ZM_AUTH_TOKEN=test' } }));
@@ -145,7 +157,7 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(800);
   check('fenêtre étroite', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 
-  // Routes : intranet reste accessible dans les deux états, sans devenir la route initiale.
+  // Routes : intranet et licence restent accessibles dans les deux états, sans devenir la route initiale.
   // Les handlers CAS et réseau sont simulés : ce scénario ne contacte aucun serveur.
   await main(({ BrowserWindow, ipcMain }) => {
     BrowserWindow.getAllWindows()[0].setSize(1280, 800);
@@ -159,8 +171,14 @@ function check(name, ok, detail = '') {
   await page.waitForFunction(() => document.body.innerText.includes('Notes de l’intranet'), null, { timeout: 15000 });
   check('route intranet accessible sans profil configuré', page.url().startsWith('app://pronote/intranet'), page.url());
 
+  await page.goto('app://pronote/licence');
+  await page.waitForFunction(() => document.body.innerText.includes('MIT License'), null, { timeout: 15000 });
+  check('route licence accessible sans profil configuré', page.url() === 'app://pronote/licence', page.url());
+
   await page.goto('app://pronote/');
   await page.waitForFunction(() => document.body.innerText.includes('Utiliser l’intranet'), null, { timeout: 15000 });
+  check('redirection sans profil vers Bienvenue', page.url() === 'app://pronote/bienvenue', page.url());
+  check('lien LICENCE présent sur Bienvenue', await page.evaluate(() => document.body.innerText.includes('LICENCE')));
   await page.evaluate(() => {
     localStorage.setItem('adeId', JSON.stringify('73758'));
     localStorage.setItem('settings', JSON.stringify({ name: 'Test', lastName: 'Utilisateur' }));
@@ -168,6 +186,82 @@ function check(name, ok, detail = '') {
   await page.reload();
   await page.waitForFunction(() => document.body.innerText.includes('Page d’accueil'), null, { timeout: 15000 });
   check('route initiale avec profil configuré', page.url() === 'app://pronote/', page.url());
+  await page.goto('app://pronote/bienvenue');
+  await page.waitForFunction(() => document.body.innerText.includes('Page d’accueil'), null, { timeout: 15000 });
+  check('redirection avec profil vers accueil', page.url() === 'app://pronote/', page.url());
+  check('accueil sans lien LICENCE', !(await page.evaluate(() => document.body.innerText.includes('LICENCE'))));
+
+  // Accueil → EDT : le jour choisi est transmis à chaque « Tout voir », sans réinitialiser
+  // la sélection lors d'une ouverture directe de l'onglet. Cours factices, aucun réseau.
+  await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(420, 700));
+  await page.evaluate(() => {
+    const lesson = (offset) => {
+      const start = new Date();
+      start.setDate(start.getDate() + offset);
+      start.setHours(8, 0, 0, 0);
+      const end = new Date(start);
+      end.setHours(10, 0, 0, 0);
+      return {
+        uid: `test-${offset}`, start: start.getTime(), end: end.getTime(), code: `R10${offset}`,
+        subject: `Cours ${offset}`, fullName: `Cours ${offset}`, kind: 'TD', detail: '', room: 'D106', teacher: 'Test',
+      };
+    };
+    localStorage.setItem('lessons', JSON.stringify([1, 2, 3, 4].map(lesson)));
+  });
+  await page.reload();
+  const dayButton = () => page.getByRole('button')
+    .filter({ hasText: /^(?:lun|mar|mer|jeu|ven|sam|dim)\. [0-9]{2} / }).first();
+  const selectedDay = async () => (await dayButton().innerText()).trim();
+  const waitPath = (pathname, text) => page.waitForFunction(
+    ({ pathname: expected, text: label }) => location.pathname === expected && document.body.innerText.includes(label),
+    { pathname, text }, { timeout: 15000 },
+  );
+  const homeButton = () => page.getByRole('button', { name: "Page d'accueil", exact: true });
+  const timetableMore = () => page.getByRole('button', { name: /Tout voir/ }).nth(1);
+  await dayButton().waitFor({ timeout: 15000 });
+  const firstHomeDay = await selectedDay();
+  await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+  await page.waitForTimeout(250);
+  const homeDay = await selectedDay();
+  await timetableMore().click();
+  await waitPath('/edt', 'Emploi du temps');
+  await page.waitForTimeout(350);
+  const firstEdtDay = await selectedDay();
+  check('« Tout voir » ouvre le jour choisi sur l’accueil', homeDay !== firstHomeDay && firstEdtDay === homeDay,
+    JSON.stringify({ firstHomeDay, homeDay, firstEdtDay }));
+
+  await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+  await page.waitForTimeout(250);
+  const otherEdtDay = await selectedDay();
+  await homeButton().click();
+  await waitPath('/', 'Page d’accueil');
+  await page.waitForTimeout(250);
+  const preservedHomeDay = await selectedDay();
+  await timetableMore().click();
+  await waitPath('/edt', 'Emploi du temps');
+  await page.waitForTimeout(350);
+  const secondEdtDay = await selectedDay();
+  check('le même jour est redemandé après un changement dans l’EDT',
+    preservedHomeDay === homeDay && otherEdtDay !== homeDay && secondEdtDay === homeDay,
+    JSON.stringify({ homeDay, preservedHomeDay, otherEdtDay, secondEdtDay }));
+
+  await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+  await page.waitForTimeout(250);
+  const directEdtDay = await selectedDay();
+  await homeButton().click();
+  await waitPath('/', 'Page d’accueil');
+  await page.getByRole('button', { name: 'Ouvrir le menu', exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Emploi du temps', exact: true }).click();
+  await waitPath('/edt', 'Emploi du temps');
+  await page.waitForTimeout(350);
+  check('une ouverture directe conserve le jour mémorisé dans l’EDT', (await selectedDay()) === directEdtDay,
+    JSON.stringify({ directEdtDay, openedDay: await selectedDay() }));
+
+  await main(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 800));
+  await page.goto('app://pronote/licence');
+  await page.waitForFunction(() => document.body.innerText.includes('MIT License'), null, { timeout: 15000 });
+  check('route licence accessible avec profil configuré', page.url() === 'app://pronote/licence', page.url());
 
   await page.goto('app://pronote/intranet');
   await page.waitForFunction(() => document.body.innerText.includes('Notes de l’intranet'), null, { timeout: 15000 });

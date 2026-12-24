@@ -53,6 +53,9 @@ async function request(url, init, hosts, read) {
     }
     if (r.url && !allowedUrl(r.url, hosts)) throw new Error('adresse non autorisée');
     return await read(r);
+  } catch (e) {
+    ctrl.abort(); // Arrête aussi le corps si la lecture échoue avant sa propre annulation.
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -73,6 +76,7 @@ function mailCookie(headers) {
 const ALL = Object.values(HOSTS);
 
 const MAX_BODY = 25 * 1024 * 1024;
+const MAX_TEXT = 25 * 1024 * 1024;
 const MAX_UPLOAD = 30 * 1024 * 1024;
 const MAX_DOWNLOAD = 100 * 1024 * 1024;
 const MAX_INLINE = 10 * 1024 * 1024; // image inline d'un mail
@@ -81,12 +85,14 @@ const MAX_INLINE = 10 * 1024 * 1024; // image inline d'un mail
  * Requête de l'app (EDT, Moodle, webmail) : texte seulement, sauf si `base64: true`
  * (images inline des mails) — dans ce cas la session du webmail est validée par
  * mailCookie et la réponse binaire est renvoyée en base64, bornée par readCapped.
- * @param {{ url: string, method?: string, headers?: Record<string, string>, body?: string, base64?: boolean }} req
+ * @param {{ url: string, method?: string, headers?: Record<string, string>, body?: string, base64?: boolean, maxBytes?: number }} req
  */
 function http(req) {
   if (!req || typeof req !== 'object') throw new Error('requête invalide');
   if ('base64' in req && typeof req.base64 !== 'boolean') throw new Error('drapeau base64 invalide');
   const binary = req.base64 === true;
+  if (req.maxBytes !== undefined && (!binary || !Number.isSafeInteger(req.maxBytes) || req.maxBytes <= 0 || req.maxBytes > MAX_INLINE))
+    throw new Error('limite de téléchargement invalide');
   const post = req.method === 'POST';
   const body = post ? String(req.body ?? '') : undefined;
   if (body !== undefined && body.length > MAX_BODY) throw new Error('requête trop volumineuse');
@@ -99,8 +105,8 @@ function http(req) {
   // Le cookie Zimbra ne doit jamais partir vers l'intranet ou Moodle, même en base64.
   return request(req.url, { method: post ? 'POST' : 'GET', headers, body }, binary ? [HOSTS.mail] : ALL,
     binary
-      ? async (r) => ({ status: r.status, body: (await readCapped(r, MAX_INLINE)).toString('base64'), base64: true })
-      : async (r) => ({ status: r.status, body: await r.text() }));
+      ? async (r) => ({ status: r.status, body: (await readCapped(r, req.maxBytes ?? MAX_INLINE)).toString('base64'), base64: true })
+      : async (r) => ({ status: r.status, body: await readText(r) }));
 }
 
 /**
@@ -111,7 +117,10 @@ function http(req) {
  */
 async function readCapped(r, max) {
   const announced = Number(r.headers.get('content-length') ?? 0);
-  if (announced > max) throw new Error('fichier trop volumineux');
+  if (announced > max) {
+    if (r.body) await r.body.cancel().catch(() => {});
+    throw new Error('fichier trop volumineux');
+  }
   if (!r.body) return Buffer.alloc(0);
   const reader = r.body.getReader();
   /** @type {Buffer[]} */
@@ -132,6 +141,11 @@ async function readCapped(r, max) {
     reader.releaseLock();
   }
   return Buffer.concat(chunks, total);
+}
+
+/** Réponse texte bornée, pour ne pas charger un document géant en mémoire. */
+async function readText(/** @type {Response} */ r) {
+  return (await readCapped(r, MAX_TEXT)).toString('utf8');
 }
 
 /** Fichiers Moodle (jeton dans l'adresse) et pièces jointes (session du webmail). */
@@ -160,7 +174,7 @@ function upload(/** @type {{ url: string, headers?: Record<string, string>, name
   form.append('file', new Blob([bytes], { type: typeof req.type === 'string' && req.type ? req.type : 'application/octet-stream' }),
     String(req.name).slice(0, 200) || 'fichier');
   return request(req.url, { method: 'POST', body: form, headers: mailCookie(req.headers) }, [HOSTS.mail],
-    async (r) => ({ status: r.status, body: await r.text() }));
+    async (r) => ({ status: r.status, body: await readText(r) }));
 }
 
-module.exports = { apiSession, netMessage, http, download, upload };
+module.exports = { apiSession, netMessage, http, download, upload, readText };

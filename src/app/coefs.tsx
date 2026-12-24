@@ -13,7 +13,7 @@ export default function Coefs() {
   const C = useTheme();
   const { coefs, settings, set } = useStore();
   const goBack = useGoBack();
-  const subjects = useSubjects().filter((x) => (semesterOf(x.code) ?? settings.semester) === settings.semester);
+  const subjects = useSubjects(true).filter((x) => (semesterOf(x.code) ?? settings.semester) === settings.semester);
   const [draft, setDraft] = useState<Record<string, string[]>>({});
   const [error, setError] = useState('');
   const cell = (code: string, u: number) =>

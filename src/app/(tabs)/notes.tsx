@@ -41,6 +41,17 @@ function DateBox({ date, color }: { date: string; color?: string }) {
   );
 }
 
+function withCatalog(s1: boolean, graded: SubjectAverage[]): SubjectAverage[] {
+  if (!s1) return graded;
+  return [
+    ...S1.map((x) => {
+      const g = graded.find((y) => y.code === x.code);
+      return { code: x.code, subject: x.name, grades: g?.grades ?? [], average: g?.average ?? null };
+    }),
+    ...graded.filter((g) => !S1.some((x) => x.code === g.code)),
+  ];
+}
+
 export default function Grades() {
   const s = useStyles();
   const C = useTheme();
@@ -76,29 +87,9 @@ export default function Grades() {
   );
 
   const s1 = settings.semester === 1;
-  const subjectsAll: SubjectAverage[] = useMemo(
-    () => (s1
-      ? [
-          ...S1.map((x) => {
-            const g = gradedAll.find((y) => y.code === x.code);
-            return { code: x.code, subject: x.name, grades: g?.grades ?? [], average: g?.average ?? null };
-          }),
-          ...gradedAll.filter((g) => !S1.some((x) => x.code === g.code)),
-        ]
-      : gradedAll),
-    [s1, gradedAll],
-  );
-
+  const subjectsAll: SubjectAverage[] = useMemo(() => withCatalog(s1, gradedAll), [s1, gradedAll]);
   const subjectsVisible: SubjectAverage[] = useMemo(() => {
-    const base = s1
-      ? [
-          ...S1.map((x) => {
-            const g = gradedShown.find((y) => y.code === x.code);
-            return { code: x.code, subject: x.name, grades: g?.grades ?? [], average: g?.average ?? null };
-          }),
-          ...gradedShown.filter((g) => !S1.some((x) => x.code === g.code)),
-        ]
-      : gradedShown;
+    const base = withCatalog(s1, gradedShown);
     if (!q) return base;
     return base.filter((x) => x.grades.length > 0 || x.subject.toLowerCase().includes(q) || x.code.toLowerCase().includes(q));
   }, [s1, gradedShown, q]);

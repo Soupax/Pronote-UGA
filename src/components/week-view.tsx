@@ -153,7 +153,7 @@ export function WeekView({ days, byDay, today, now }: {
               </View>
               {[
                 ['time-outline', `${longDay(dayKey(open.start))}, ${time(open.start)} – ${time(open.end)}`],
-                ['pricetag-outline', [open.kind, open.detail].filter(Boolean).join(' · ')],
+                ['pricetag-outline', [open.kind, open.detail].filter((x) => x && x !== 'Cours').join(' · ')],
                 ['location-outline', open.room],
                 ['person-outline', open.teacher],
                 ['code-outline', open.code],

@@ -10,9 +10,10 @@ import {
 } from '@/components/ui';
 import { alert } from '@/lib/alert';
 import {
-  addDays, dayKey, fromKey, isoWeek, pronoteDay, pronoteDue, pronoteShortDate, time,
+  addDays, dayKey, fromKey, isoWeek, nextMarkedDay, pronoteDay, pronoteDue, pronoteShortDate, time,
 } from '@/lib/dates';
 import { press } from '@/lib/desktop';
+import { homeEdtParams } from '@/lib/edt-navigation';
 import { fmt } from '@/lib/grades';
 import { page, useWide } from '@/lib/layout';
 import { startMailWatch } from '@/lib/mail-watch';
@@ -70,13 +71,17 @@ export default function Home() {
   );
   const marked = useMemo(() => new Set(lessons.map((l) => dayKey(l.start))), [lessons]);
 
-  // Avance / recule au prochain jour ouvré (ou au jour avec cours).
-  const stepDay = (delta: number) => {
-    let k = addDays(shownDay, delta);
-    for (let i = 0; i < 3; i++) {
-      const dow = fromKey(k).getDay();
-      if ((dow !== 0 && dow !== 6) || lessons.some((l) => dayKey(l.start) === k)) break;
-      k = addDays(k, delta);
+  // Accueil seulement : va au jour avec cours le plus proche, sans limiter le week-end ou les jours vides.
+  const stepDay = (delta: -1 | 1) => {
+    const hit = nextMarkedDay(shownDay, delta, marked);
+    let k = hit ?? addDays(shownDay, delta);
+    // Sans cours dans cette direction, conserve l'ancien repli pour ne pas bloquer les flèches.
+    if (!hit) {
+      for (let i = 0; i < 3; i++) {
+        const dow = fromKey(k).getDay();
+        if (dow !== 0 && dow !== 6) break;
+        k = addDays(k, delta);
+      }
     }
     setPickedDay(k === defaultDay ? null : k);
     setCalendarOpen(false);
@@ -192,7 +197,9 @@ export default function Home() {
 
   const timetableWidget = (
     <View style={wide && s.roundedCard}>
-      <PronoteWidget onMore={() => router.navigate('/edt')} watermark="calendar-outline">
+      <PronoteWidget
+        onMore={() => router.navigate({ pathname: '/edt', params: homeEdtParams(shownDay) })}
+        watermark="calendar-outline">
         {syncErrors.ade ? <Text style={s.widgetError}>{syncErrors.ade}</Text> : null}
         <View style={{ paddingHorizontal: 16, gap: 8, marginBottom: 6 }}>
           <PronoteSelector

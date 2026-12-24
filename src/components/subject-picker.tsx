@@ -7,14 +7,16 @@ import { useStore, useSubjects, type Subject } from '@/store';
 import { makeStyles, subjectColor, useTheme } from '@/theme';
 
 /** Matières du semestre choisi (et celles sans semestre, comme RC03). */
-export function SubjectPicker({ value, onChange }: { value: Subject | null; onChange: (s: Subject) => void }) {
+export function SubjectPicker({ value, onChange, official = false }: {
+  value: Subject | null; onChange: (s: Subject) => void; official?: boolean;
+}) {
   const s = useStyles();
   const C = useTheme();
   const { settings } = useStore();
   const [custom, setCustom] = useState(false);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const known = useSubjects();
+  const known = useSubjects(official);
   const all = value && !known.some((x) => x.code === value.code) ? [value, ...known] : known;
   const list = all.filter((x) => {
     const sem = semesterOf(x.code);

@@ -1,7 +1,8 @@
 import type { UeCoefs } from './types';
 
 // Source : BUT-UE-Compétences.xlsx, feuille S1 (notes du fichier volontairement ignorées).
-export type CatalogItem = { code: string; label: string; name: string; coef: number; ue: UeCoefs };
+// Les coefficients ont été revérifiés dans les trois UE ; SAE1.06 n'a pas de coefficient dans le fichier.
+type CatalogItem = { code: string; label: string; name: string; coef: number; ue: UeCoefs };
 
 const item = (label: string, name: string, coef: number, ue: UeCoefs): CatalogItem => ({
   // « R1.16.AL » → R116, « SAE1.02 » → SAE12 (codes de l'emploi du temps)
@@ -25,15 +26,21 @@ export const S1: CatalogItem[] = [
   item('R1.08', "Bases des systèmes d'exploitation", 12, [6, 0, 6]),
   item('R1.09', 'Introduction aux technologies Web', 4, [0, 0, 4]),
   item('R1.10', 'Anglais de communication et initiation au vocabulaire technique', 15, [5, 5, 5]),
-  item('R1.11', 'Expression-Culture-Communication professionnelles 1', 14, [4, 5, 5]),
-  item('R1.12', "PPP : Connaître son champ d'activité", 6, [2, 2, 2]),
+  item('R1.11', 'Expression-Culture-Communication Professionnelles 1', 14, [4, 5, 5]),
+  item('R1.12', "PPP: Connaître son champ d'activité", 6, [2, 2, 2]),
   item('R1.13', 'Mathématiques du signal', 10, [4, 6, 0]),
   item('R1.14', 'Mathématiques des transmissions', 10, [4, 6, 0]),
   item('R1.15', 'Gestion de projet', 6, [0, 3, 3]),
   item('R1.16.AL', 'Statistiques', 8, [2, 6, 0]),
-  item('SAE1.01', "Sensibilisation à l'hygiène informatique et à la cybersécurité", 10, [10, 0, 0]),
-  item('SAE1.02', "S'initier aux réseaux informatiques", 31, [31, 0, 0]),
-  item('SAE1.03', 'Découvrir un dispositif de transmission', 36, [0, 36, 0]),
-  item('SAE1.04', 'Se présenter sur Internet', 8, [0, 0, 8]),
-  item('SAE1.05', 'Traiter des données', 35, [0, 0, 35]),
+  item('SAE1.01', 'RT1 "Sensibilisation à l\'hygiène informatique et à la cybersécurité"', 10, [10, 0, 0]),
+  item('SAE1.02', 'RT1 "S’initier aux réseaux informatiques"', 31, [31, 0, 0]),
+  item('SAE1.03', 'RT2 "Découvrir un dispositif de transmission"', 36, [0, 36, 0]),
+  item('SAE1.04', 'RT3 "Se présenter sur Internet"', 8, [0, 0, 8]),
+  item('SAE1.05', 'RT3 "Traiter des données"', 35, [0, 0, 35]),
+  item('SAE1.06', 'Portfolio', 0, [0, 0, 0]),
 ];
+
+/** Nom officiel réservé aux Notes ; les autres semestres sont préservés. */
+export function catalogSubject(code: string, current: string): string {
+  return S1.find((x) => x.code === code)?.name ?? current;
+}

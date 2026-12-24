@@ -4,7 +4,7 @@ import {
 import { AppState } from 'react-native';
 
 import { dayKey, fromKey } from './lib/dates';
-import { S1 } from './lib/s1';
+import { S1, catalogSubject } from './lib/s1';
 import { adeUrl as urlOf, canonCode, groupOf, mergeLessons, mergeMoodle, parseAde } from './lib/ical';
 import { mergeImported, parseNotes, toImported, type IntranetSetup } from './lib/intranet';
 import { parseAdeLinks } from './lib/intranet-links';
@@ -80,7 +80,7 @@ function readAll(): Data {
   return data;
 }
 
-/** Nom de la matière : catalogue du S1, sinon emploi du temps, sinon le code. */
+/** Pour les Notes : catalogue du S1, sinon emploi du temps, sinon le code. */
 const subjectName = (code: string, lessons: Lesson[]) =>
   S1.find((x) => x.code === code)?.name ?? lessons.find((l) => l.code === code)?.subject ?? code;
 
@@ -158,6 +158,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const k of KEYS) if (saved.current[k] !== data[k]) save(k, JSON.stringify(data[k]));
     saved.current = data;
   }, [data]);
+
+  // Remplace tout ancien libellé S1 par le nom officiel du tableur.
+  useEffect(() => {
+    setData((d) => {
+      let changed = false;
+      const grades = d.grades.map((g) => {
+        const subject = catalogSubject(g.code, g.subject);
+        if (subject === g.subject) return g;
+        changed = true;
+        return { ...g, subject };
+      });
+      return changed ? { ...d, grades } : d;
+    });
+  }, []);
 
   const set = useCallback<Store['set']>((key, fn) => {
     setData((d) => ({ ...d, [key]: fn(d[key]) }));
@@ -430,18 +444,21 @@ export function useStore(): Store {
 
 export type Subject = { code: string; subject: string };
 
-/** Matières de l'emploi du temps, des devoirs, des notes et du catalogue S1. */
-export function useSubjects(): Subject[] {
+/** Noms ADE par défaut ; `official` réserve les noms du tableur aux écrans de Notes. */
+export function useSubjects(official = false): Subject[] {
   const { lessons, grades, homework } = useStore();
   return useMemo(() => {
     const map = new Map<string, string>();
-    const catalog = S1.map((x) => ({ code: x.code, subject: x.name }));
-    for (const x of [...lessons, ...grades, ...homework, ...catalog])
-      if (x.code && !map.has(x.code)) map.set(x.code, x.subject);
+    const catalog = official ? S1.map((x) => ({ code: x.code, subject: x.name })) : [];
+    const sources = official ? [...lessons, ...grades, ...homework, ...catalog] : [...lessons, ...homework];
+    for (const x of sources) {
+      if (!x.code || map.has(x.code)) continue;
+      map.set(x.code, official ? catalogSubject(x.code, x.subject) : x.subject);
+    }
     return [...map]
       .map(([code, subject]) => ({ code, subject }))
       .sort((a, b) => a.code.localeCompare(b.code));
-  }, [lessons, grades, homework]);
+  }, [lessons, grades, homework, official]);
 }
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
